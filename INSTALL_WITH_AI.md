@@ -2,6 +2,18 @@
 
 Bạn (AI agent: Antigravity / Claude Code / Cursor / ChatGPT...) hãy làm theo từng bước dưới đây để cài tool này trên máy của người dùng. **Không đoán**: kiểm tra lệnh nào có sẵn trước khi chạy, báo rõ lỗi nếu thiếu, không vượt CAPTCHA/đăng nhập.
 
+Repo: https://github.com/tthd389/video-analyzer
+
+## 0. Tải mã nguồn
+
+```bash
+git clone https://github.com/tthd389/video-analyzer.git
+cd video-analyzer
+```
+
+Không có `git` thì tải ZIP từ GitHub → *Code → Download ZIP* rồi giải nén. Hoặc chạy nhanh script tự động có sẵn trong repo:
+Windows: `powershell -ExecutionPolicy Bypass -File setup.ps1` — macOS/Linux: `chmod +x setup.sh && ./setup.sh` (script tự kiểm tra Python/FFmpeg, tạo `.venv`, cài `requirements.txt`, tạo `.env`).
+
 ## 1. Kiểm tra môi trường
 
 ```bash

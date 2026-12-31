@@ -7,7 +7,7 @@ Ném vào một file video → nhận báo cáo **Research Video** (giữ nguyê
 Yêu cầu: **Python 3.10–3.12** (có `pip`), **FFmpeg + ffprobe** trong PATH, và **Chrome/Edge** nếu muốn xuất PDF.
 
 ```powershell
-git clone <URL_REPO_NÀY>
+git clone https://github.com/tthd389/video-analyzer.git
 cd video-analyzer
 python -m venv .venv
 .venv\Scripts\Activate.ps1        # macOS/Linux: source .venv/bin/activate
