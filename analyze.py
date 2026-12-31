@@ -1301,6 +1301,59 @@ def _auto_local_gateway() -> tuple[str, str]:
     return "", ""
 
 
+def discover_gateways() -> list[dict[str, Any]]:
+    """Quét nhanh các nguồn AI có sẵn trên máy: biến môi trường + gateway local.
+
+    Chỉ thăm dò localhost (timeout ngắn), không đọc file chứa key của app khác,
+    không trả API key về giao diện. Trả về danh sách gateway kèm model tìm được.
+    """
+    import urllib.request
+
+    cfg = resolve_ai_config()
+    env_sources = []
+    for label, base_key, key_key in (
+        ("Environment (Gemini)", "GOOGLE_GEMINI_BASE_URL", "GEMINI_API_KEY"),
+        ("Environment (OpenAI)", "OPENAI_BASE_URL", "OPENAI_API_KEY"),
+    ):
+        base = (os.getenv(base_key) or "").strip()
+        if base:
+            env_sources.append({"name": label, "base_url": base,
+                                "key": (os.getenv(key_key) or "").strip()})
+    base, key = _auto_local_gateway()
+    if base:
+        label = "agy-byom (Antigravity)" if "24180" in base else (
+            "Ollama" if "11434" in base else "LM Studio")
+        env_sources.append({"name": label, "base_url": base, "key": key})
+
+    results = []
+    seen = set()
+    for src in env_sources:
+        base = src["base_url"].rstrip("/")
+        if base in seen:
+            continue
+        seen.add(base)
+        models = []
+        candidates = [base + "/models", base + "/v1/models", base + "/v1beta/models"]
+        for u in dict.fromkeys(candidates):
+            try:
+                req = urllib.request.Request(u, headers={"Authorization": f"Bearer {src['key']}"})
+                with urllib.request.urlopen(req, timeout=1.0) as r:
+                    d = json.loads(r.read().decode("utf-8", "replace"))
+                arr = d.get("models") or d.get("data") or []
+                if isinstance(arr, list):
+                    for it in arr:
+                        mid = (it.get("id") or it.get("name") or "") if isinstance(it, dict) else str(it)
+                        if "/" in mid:
+                            mid = mid.split("/")[-1]
+                        if mid and mid not in models:
+                            models.append(mid)
+                    if models:
+                        break
+            except Exception:
+                continue
+        results.append({"name": src["name"], "base_url": base, "models": models[:40]})
+    return results
+
 def resolve_ai_config() -> dict[str, Any]:
     """Ưu tiên cấu hình người dùng đặt, rồi tự dò gateway/env đang có sẵn.
 
@@ -1313,7 +1366,7 @@ def resolve_ai_config() -> dict[str, Any]:
     fallback = [m.strip() for m in (os.getenv("VIDEO_FALLBACK_MODELS") or "").split(",") if m.strip()]
 
     # Tự dò gateway local / key đã export sẵn trong phiên terminal này
-    auto_note = ""
+    auto_note = " (tự phát hiện gateway local)"
     if not (key or os.getenv("OPENAI_API_KEY") or provider == "openai"):
         for env_key in ("GOOGLE_GEMINI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"):
             v = (os.getenv(env_key) or "").strip()
@@ -1324,7 +1377,6 @@ def resolve_ai_config() -> dict[str, Any]:
             guessed_base, guessed_key = _auto_local_gateway()
             if guessed_base:
                 base, key = guessed_base, guessed_key
-                auto_note = " (tự phát hiện gateway local)"
         if not key and base and ("127.0.0.1" in base or "localhost" in base):
             key = "agy-byom-local"
     if not key and not os.getenv("OPENAI_API_KEY"):

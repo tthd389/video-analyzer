@@ -210,8 +210,9 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
         <option>TikTok</option><option>Reels (Instagram)</option><option>YouTube Shorts</option>
         <option>YouTube</option><option>Quảng cáo (ads)</option><option>Facebook</option>
       </select></div>
-    <div class="field"><label>Model AI (để trống = tự động)</label>
-      <select id="f_model"><option value="">Tự động (khuyến nghị)</option></select></div>
+    <div class="field"><label>Model AI <button id="btnScanGw" class="btn ghost small" type="button">🔍 Quét gateway</button></label>
+      <select id="f_model"><option value="">Tự động (khuyến nghị)</option></select>
+      <div class="mut small" id="gwInfo" style="margin-top:6px">Gateway: chưa quét. Bấm “Quét gateway” để tự dò model có sẵn trên máy (agy-byom / Ollama / LM Studio / key đã export).</div></div>
     <div class="field"><label>Số khung hình phân tích</label>
       <select id="f_frames">
         <option value="16">Ít — nhanh (16)</option>
@@ -246,7 +247,7 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
 <!-- ============ HÀNG LOẠT ============ -->
 <section class="card">
   <h2>📋 Phân tích hàng loạt từ Google Sheet / file Excel / danh sách link</h2>
-  <p class="hint">Nạp <b>link Google Sheet công khai</b> hoặc <b>file .xlsx / .xls / .csv</b> → bấm <b>Đọc cấu trúc</b> → chọn <b>tên Sheet</b> và <b>tên cột chứa link</b> → chạy hàng loạt. Mỗi video xuất 1 file <b>.txt</b> kèm <b>ảnh khung hình</b>, kèm <b>báo cáo Excel 1 sheet “Research Video”</b>; link lỗi được báo chi tiết trong giao diện, Excel và <code>errors.txt</code>.</p>
+  <p class="hint">Nạp <b>link Google Sheet công khai</b> hoặc <b>file .xlsx / .xls / .csv</b> → bấm <b>Đọc cấu trúc</b> → chọn <b>tên Sheet</b> và <b>tên cột chứa link</b> → chạy hàng loạt. Mỗi video xuất 1 file <b>.txt</b> kèm <b>ảnh khung hình</b>, kèm <b>báo cáo Excel 1 sheet “Research Video”</b>; link lỗi được báo chi tiết trong giao diện và <b>báo cáo Excel</b>.</p>
 
   <div class="grid">
     <div class="field"><label>🔗 Link Google Sheet (công khai)</label>
@@ -328,21 +329,64 @@ function refreshRunState(){
 }
 
 /* ---------- tải cấu hình AI ---------- */
+let gwModels = [];
+function fillModels(models){
+  const sel = $("#f_model");
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">Tự động (khuyến nghị)</option>';
+  (models||[]).forEach(m=>{
+    const o = document.createElement("option"); o.value = m; o.textContent = m; sel.appendChild(o);
+  });
+  if (cur) sel.value = cur;
+}
+function gatewaySummary(gateways){
+  if (!gateways || !gateways.length) return "";
+  return gateways.map(g => (g.name||"") + " (" + (g.base_url||"") + ") — " + (g.models||[]).length + " model").join("<br>");
+}
 async function loadConfig(){
   const pill = $("#aiPill"), txt = $("#aiPillTxt");
   try{
     const r = await fetch("/api/config"); const c = await r.json();
     if (c.ai_enabled){
-      pill.classList.add("ok"); txt.textContent = "AI sẵn sàng · " + (c.models[0] || c.provider || "");
-      const sel = $("#f_model");
-      (c.models||[]).forEach(m=>{
-        const o = document.createElement("option"); o.value = m; o.textContent = m; sel.appendChild(o);
-      });
+      pill.classList.add("ok"); txt.textContent = "AI sẵn sàng · " + ((c.models||[])[0] || c.provider || "");
+      fillModels(c.models || []);
+      gwModels = c.models || [];
+      const box = $("#gwInfo");
+      if (c.base_url) box.innerHTML = "Gateway đang dùng: <b>" + esc(c.base_url) + "</b>" + (c.auto_detected ? " (tự phát hiện)" : "") + " · provider " + esc(c.provider||"") + ". Bấm Quét gateway để xem đầy đủ model trên máy.";
+      scanGateways(false);
     } else {
       pill.classList.add("bad"); txt.textContent = "AI chưa cấu hình — vẫn trích xuất được";
+      $("#gwInfo").textContent = "Chưa có AI. Bấm Quét gateway, hoặc nhờ AI agent cài agy-byom/Ollama; xem INSTALL_WITH_AI.md.";
     }
   }catch(e){ pill.classList.add("bad"); txt.textContent = "Không kết nối được server"; }
 }
+async function scanGateways(announce){
+  const btn = $("#btnScanGw"), box = $("#gwInfo");
+  if (!btn || !box) return;
+  const prev = btn.textContent;
+  btn.textContent = "⏳ Đang quét…"; btn.disabled = true;
+  try{
+    const r = await fetch("/api/gateway", {method:"POST"}); const d = await r.json();
+    const gateways = d.gateways || [];
+    const merged = [];
+    gateways.forEach(g => (g.models||[]).forEach(m => { if (!merged.includes(m)) merged.push(m); }));
+    (gwModels||[]).forEach(m => { if (!merged.includes(m)) merged.push(m); });
+    fillModels(merged);
+    window.__gwCount = merged.length;
+    window.__gwList = gateways.map(g => g.name + "|" + g.base_url + "|" + (g.models||[]).join(","));
+    if (gateways.length){
+      box.innerHTML = "<b>Đang có:</b><br>" + gatewaySummary(gateways) + "<br><span class=\"mut\">Chọn model bên trên (để trống = tự động).</span>";
+      if (announce) box.scrollIntoView({behavior:"smooth", block:"nearest"});
+    } else {
+      box.innerHTML = esc(d.error || "Không thấy gateway local nào. Kiểm tra agy-byom/Ollama/LM Studio đang chạy, hoặc copy .env.example → .env và điền key.");
+    }
+  }catch(e){
+    box.textContent = "Lỗi quét gateway: " + (e.message || e);
+  }finally{
+    btn.textContent = prev; btn.disabled = false;
+  }
+}
+$("#btnScanGw").onclick = () => scanGateways(true);
 
 /* ---------- mục tiêu gợi ý nhanh ---------- */
 const PRESETS = [

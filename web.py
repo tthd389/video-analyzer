@@ -223,9 +223,20 @@ def api_config():
     return jsonify({
         "ai_enabled": bool(cfg.get("enabled")),
         "provider": cfg.get("provider"),
+        "base_url": cfg.get("base_url"),
         "models": cfg.get("models", []),
+        "auto_detected": bool(cfg.get("auto_detected")),
         "reason": cfg.get("reason"),
     })
+
+
+@app.route("/api/gateway", methods=["GET", "POST"])
+def api_gateway():
+    """Quét gateway/model AI đang có sẵn trên máy (không trả API key)."""
+    try:
+        return jsonify({"gateways": analyze.discover_gateways()})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"gateways": [], "error": f"{type(e).__name__}: {str(e)[:200]}"})
 
 
 def _cleanup_paths(*dirs: Path) -> None:
