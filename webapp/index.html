@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Analyzer — Phân tích video sản xuất nội dung</title>
+<style>
+:root{
+  --bg:#0d0f14; --bg2:#12151d; --card:#171a22; --line:#262b38; --txt:#e9ecf3; --mut:#98a2b3;
+  --acc:#7c9cff; --acc2:#a78bfa; --good:#4ade80; --warn:#fbbf24; --bad:#f87171; --btn:#1e2431;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1a2030 0%,var(--bg) 55%);color:var(--txt);
+  font:15px/1.65 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+a{color:var(--acc);text-decoration:none} a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:26px 18px 90px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));
+  display:flex;align-items:center;justify-content:center;font-size:22px;flex:0 0 auto}
+h1{font-size:23px;margin:0;line-height:1.2}
+.sub{color:var(--mut);font-size:13.5px;margin:2px 0 0}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--card);font-size:12.5px;color:var(--mut)}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.pill.ok .dot{background:var(--good)} .pill.bad .dot{background:var(--bad)}
+.spacer{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;margin-top:18px}
+.card h2{margin:0 0 6px;font-size:17px}
+.card .hint{color:var(--mut);font-size:13px;margin:0 0 14px}
+.hidden{display:none!important}
+
+.dropzone{border:2px dashed #39415a;border-radius:12px;padding:34px 18px;text-align:center;cursor:pointer;
+  transition:.15s;background:#10141d}
+.dropzone:hover,.dropzone.drag{border-color:var(--acc);background:#141a29}
+.dropzone .big{font-size:34px}
+.dropzone .t1{font-size:16px;font-weight:600;margin-top:6px}
+.dropzone .t2{color:var(--mut);font-size:13px}
+.vinfo{display:flex;gap:14px;align-items:center;margin-top:12px;background:#10141d;border:1px solid var(--line);
+  border-radius:10px;padding:10px 14px;font-size:13px}
+.vinfo b{word-break:break-all}
+.vinfo .mut{color:var(--mut)}
+.vinfo button{margin-left:auto}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+@media(max-width:640px){.grid{grid-template-columns:1fr}}
+.field label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:4px}
+.field input,.field select,.field textarea{width:100%;background:#10141d;border:1px solid var(--line);color:var(--txt);
+  border-radius:9px;padding:9px 11px;font:inherit;font-size:14px;outline:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--acc)}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.chip{border:1px solid var(--line);background:#10141d;color:var(--mut);padding:5px 11px;border-radius:999px;
+  font-size:12.5px;cursor:pointer}
+.chip:hover{color:var(--txt);border-color:var(--acc)}
+.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:16px}
+.btn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#0b0e16;border:0;font-weight:700;
+  padding:12px 24px;border-radius:11px;cursor:pointer;font-size:15px}
+.btn:hover{filter:brightness(1.08)} .btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:var(--btn);color:var(--txt);border:1px solid var(--line);font-weight:600}
+.btn.small{padding:8px 14px;font-size:13.5px}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mut);cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--acc)}
+
+.bar{height:10px;background:#10141d;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:14px 0 8px}
+.bar>i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .5s}
+.statusline{font-size:13px;color:var(--mut)}
+.log{background:#0a0c11;border:1px solid var(--line);border-radius:10px;padding:12px 14px;height:190px;
+  overflow:auto;font:12.5px/1.6 Consolas,monospace;white-space:pre-wrap;color:#b9c2d6;margin-top:12px}
+.err{background:#2a1517;border:1px solid #5b2a30;color:#fca5a5;border-radius:10px;padding:12px 14px;margin-top:14px;font-size:14px}
+
+video.preview{width:100%;max-height:420px;background:#000;border-radius:12px;border:1px solid var(--line)}
+.score{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:64px;border-radius:50%;
+  font-size:20px;font-weight:800;border:3px solid var(--acc);color:var(--txt)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.kv .cell{background:#10141d;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kv .k{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.kv .v{font-size:16px;font-weight:700;margin-top:2px}
+h3{font-size:16px;margin:22px 0 8px}
+.tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:#10141d;color:var(--mut)}
+.tag.cao{color:#fca5a5;border-color:#5b2a30}.tag.trung_binh{color:#fcd34d;border-color:#5b4a1e}
+.tag.de{color:#86efac;border-color:#245c3a}.tag.kho{color:#fca5a5;border-color:#5b2a30}
+ul{margin:6px 0 10px;padding-left:20px} li{margin:3px 0}
+.mut{color:var(--mut)} .small{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;margin-top:12px}
+figure{margin:0;background:#10141d;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+figure img{width:100%;display:block;aspect-ratio:16/9;object-fit:contain;background:#000;cursor:zoom-in}
+figcaption{padding:6px 9px;font-size:12px;color:var(--mut)}
+figcaption .ocr{color:#c7d2fe;display:block;margin-top:2px}
+.lightbox{position:fixed;inset:0;background:rgba(4,6,10,.92);display:none;align-items:center;justify-content:center;z-index:50}
+.lightbox.on{display:flex}
+.lightbox img{max-width:92vw;max-height:88vh;border-radius:10px}
+.lightbox .cap{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);color:#dbe4f5;font-size:14px;
+  background:#10141dcc;padding:7px 16px;border-radius:999px;border:1px solid var(--line)}
+.hist{display:flex;flex-direction:column;gap:10px}
+.hist .item{display:flex;gap:12px;align-items:center;background:#10141d;border:1px solid var(--line);
+  border-radius:11px;padding:11px 14px;cursor:pointer}
+.hist .item:hover{border-color:var(--acc)}
+.hist .sc{font-weight:800;font-size:15px;min-width:44px;text-align:center}
+.hist .run{border:1px solid var(--line);background:#10141d;border-radius:11px;overflow:hidden}
+.hist .run>.head{display:flex;gap:10px;align-items:center;padding:11px 14px;cursor:pointer}
+.hist .run>.head:hover{background:#151b28}
+.hist .run>.body{border-top:1px solid var(--line);padding:8px 10px 10px;display:flex;flex-direction:column;gap:7px}
+.hist .run .badge{font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.hist .run .badge.batch{color:#c7d2fe;border-color:#3b4772;background:#1b2338}
+.hist .run .badge.single{color:#86efac;border-color:#245c3a}
+.hist .run .cnt{font-size:12.5px;color:var(--mut);margin-left:auto;white-space:nowrap}
+.hist .run .caret{color:var(--mut);font-size:12px;width:16px;text-align:center}
+.hist .vrow{display:flex;gap:10px;align-items:center;background:#151a24;border:1px solid var(--line);
+  border-radius:9px;padding:8px 11px;font-size:13px;flex-wrap:wrap}
+.hist .vrow .name{flex:1;min-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.hist .vrow .sc{min-width:38px}
+.hist .vrow .acts{display:flex;gap:6px;flex-wrap:wrap}
+.hist .vrow .acts a,.hist .vrow .acts button{font-size:12px;padding:5px 10px;border-radius:8px;
+  border:1px solid var(--line);background:#1e2431;color:var(--txt);cursor:pointer;font-weight:600}
+.hist .vrow .acts a:hover,.hist .vrow .acts button:hover{border-color:var(--acc)}
+.dl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+footer{color:var(--mut);font-size:12.5px;margin-top:26px;text-align:center}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;
+  animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.win{border:1px solid var(--line);border-radius:11px;padding:13px 15px;background:#10141d;margin:10px 0}
+.win .head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.win .head b{font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:720px){.two{grid-template-columns:1fr}}
+.box{background:#10141d;border:1px solid var(--line);border-radius:11px;padding:13px 16px}
+.box h4{margin:0 0 8px;font-size:14px}
+.batch-item{display:flex;gap:10px;align-items:flex-start;background:#10141d;border:1px solid var(--line);
+  border-radius:9px;padding:9px 12px;font-size:13px}
+.batch-item.ok{border-color:#245c3a}.batch-item.bad{border-color:#5b2a30}
+.batch-item .ic{min-width:22px;font-size:15px}
+.batch-item .u{word-break:break-all;font-weight:600}
+.batch-item .d{color:var(--mut);font-size:12.5px}
+.batch-item .d.bad{color:#fca5a5}
+textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;font-size:13px}
+.dropfile{border:1.5px dashed #39415a;border-radius:9px;background:#0c1017;padding:10px 12px;
+  cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:42px;justify-content:center}
+.dropfile:hover,.dropfile.drag{border-color:var(--acc);background:#141a29}
+.dropfile b{font-size:13.5px;font-weight:600}
+.dropfile span{font-size:12px;color:var(--mut)}
+.pickbox{background:#10141d;border:1px solid var(--line);border-radius:11px;padding:14px 16px;margin-top:14px}
+.coltable{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
+.coltable .c{border:1px solid var(--line);background:#151a24;border-radius:8px;padding:7px 10px;font-size:12.5px;cursor:pointer}
+.coltable .c:hover,.coltable .c.sel{border-color:var(--acc);background:#1b2335}
+.coltable .c .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coltable .c .m{color:var(--mut);font-size:11.5px}
+.coltable .c.link .m{color:#86efac}
+.resgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:8px}
+.resgrid .box{margin:0}
+.resgrid .ri{padding:6px 0;border-top:1px dashed var(--line)}
+.resgrid .ri:first-of-type{border-top:0;padding-top:2px}
+.resgrid .rk{font-size:11.5px;color:var(--mut);margin-bottom:2px}
+.resgrid .rv{font-size:14px;font-weight:600;line-height:1.45;word-break:break-word}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="logo">🎬</div>
+  <div>
+    <h1>Video Analyzer</h1>
+    <p class="sub">Ném video vào → nhận <b>Bảng Research Video · Key Win · Gợi ý hook · Đề xuất áp dụng</b></p>
+  </div>
+  <div class="spacer"></div>
+  <span id="aiPill" class="pill"><span class="dot"></span><span id="aiPillTxt">Đang kiểm tra AI…</span></span>
+</header>
+
+<!-- ============ 1) NỘP VIDEO ============ -->
+<section class="card">
+  <h2>1 · Chọn video cần phân tích</h2>
+  <p class="hint">Kéo &amp; thả file vào khung bên dưới, hoặc dán <b>link TikTok công khai</b> vào ô bên dưới khung. Hỗ trợ MP4, MOV, MKV, WEBM, AVI…</p>
+
+  <div id="drop" class="dropzone" tabindex="0">
+    <div class="big">📥</div>
+    <div class="t1">Thả video vào đây</div>
+    <div class="t2">hoặc <u>bấm vào đây để chọn file</u> · video được tải lên máy của bạn (localhost)</div>
+    <input id="fileInput" type="file" accept="video/*,.mkv,.avi,.flv,.wmv,.ts,.mpeg,.mpg,.3gp,.ogg" hidden>
+  </div>
+
+  <div class="field" style="margin-top:14px">
+    <label>🔗 …hoặc dán link TikTok (video công khai)</label>
+    <input id="f_url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@.../video/..." autocomplete="off">
+  </div>
+
+  <div id="vinfo" class="vinfo hidden">
+    <span>🎞️</span><span><b id="vName"></b> <span class="mut" id="vSize"></span></span>
+    <button id="vClear" class="btn ghost small" type="button">✕ Bỏ chọn</button>
+  </div>
+</section>
+
+<!-- ============ 2) BỐI CẢNH ============ -->
+<section class="card">
+  <h2>2 · Bối cảnh sản xuất <span class="mut small">(tuỳ chọn — càng rõ càng sát)</span></h2>
+  <div class="quick" id="presets"></div>
+  <div class="grid">
+    <div class="field"><label>Mục tiêu của video</label>
+      <input id="f_goal" placeholder="VD: tăng conversion · giữ chân 3s · bán khoá học…"></div>
+    <div class="field"><label>Khán giả mục tiêu</label>
+      <input id="f_audience" placeholder="VD: chị em 25-40 trước đây…"></div>
+    <div class="field"><label>Sản phẩm / dịch vụ / thương hiệu của bạn</label>
+      <input id="f_product" placeholder="VD: serum vitamin C · khoá học dựng video…"></div>
+    <div class="field"><label>Nền tảng phát hành</label>
+      <select id="f_platform">
+        <option value="">— Chọn nền tảng —</option>
+        <option>TikTok</option><option>Reels (Instagram)</option><option>YouTube Shorts</option>
+        <option>YouTube</option><option>Quảng cáo (ads)</option><option>Facebook</option>
+      </select></div>
+    <div class="field"><label>Model AI (để trống = tự động)</label>
+      <select id="f_model"><option value="">Tự động (khuyến nghị)</option></select></div>
+    <div class="field"><label>Số khung hình phân tích</label>
+      <select id="f_frames">
+        <option value="16">Ít — nhanh (16)</option>
+        <option value="24" selected>Vừa (24)</option>
+        <option value="36">Nhiều — chi tiết (36)</option>
+        <option value="48">Rất nhiều — sâu (48)</option>
+      </select></div>
+  </div>
+  <div class="row">
+    <button id="btnRun" class="btn" disabled>🚀 Phân tích video</button>
+    <label class="check"><input type="checkbox" id="f_dry"> Chỉ trích xuất (không gọi AI, nhanh)</label>
+    <span class="mut small" id="runHint">Chọn 1 video ở bước 1 để bắt đầu.</span>
+  </div>
+</section>
+
+<!-- ============ 3) TIẾN ĐỘ ============ -->
+<section id="progressCard" class="card hidden">
+  <h2>3 · Đang phân tích…</h2>
+  <p class="hint" id="progHint">Việc này thường mất 30 giây – vài phút tuỳ độ dài video.</p>
+  <div class="bar"><i id="progBar"></i></div>
+  <div class="statusline"><span id="progStep">Đang khởi tạo…</span> · <span id="progTime">0s</span></div>
+  <div id="progLog" class="log"></div>
+  <div class="row">
+    <button id="btnCancel" class="btn ghost small">⏹ Dừng phân tích</button>
+  </div>
+  <div id="progErr" class="err hidden"></div>
+</section>
+
+<!-- ============ 4) KẾT QUẢ ============ -->
+<section id="resultCard" class="card hidden"></section>
+
+<!-- ============ HÀNG LOẠT ============ -->
+<section class="card">
+  <h2>📋 Phân tích hàng loạt từ Google Sheet / file Excel / danh sách link</h2>
+  <p class="hint">Nạp <b>link Google Sheet công khai</b> hoặc <b>file .xlsx / .xls / .csv</b> → bấm <b>Đọc cấu trúc</b> → chọn <b>tên Sheet</b> và <b>tên cột chứa link</b> → chạy hàng loạt. Mỗi video xuất 1 file <b>.txt</b> kèm <b>ảnh khung hình</b>, kèm <b>báo cáo Excel 1 sheet “Research Video”</b>; link lỗi được báo chi tiết trong giao diện, Excel và <code>errors.txt</code>.</p>
+
+  <div class="grid">
+    <div class="field"><label>🔗 Link Google Sheet (công khai)</label>
+      <input id="b_sheet" type="url" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/.../edit" autocomplete="off">
+    </div>
+    <div class="field"><label>📄 Hoặc chọn file Excel / CSV từ máy</label>
+      <div id="b_drop" class="dropfile" tabindex="0">
+        <b id="b_fileName">📂 Bấm chọn hoặc kéo file vào đây</b>
+        <span>.xlsx · .xls · .csv · .txt (tối đa 100 MB)</span>
+        <input id="b_file" type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <button id="btnInspect" class="btn ghost small">🔍 Đọc cấu trúc (tên Sheet &amp; cột)</button>
+    <span class="mut small" id="bInspectHint">Sheet Google cần mở “Bất kỳ ai có liên kết đều xem được”.</span>
+  </div>
+
+  <div id="pickBox" class="pickbox hidden">
+    <div class="grid">
+      <div class="field"><label>📑 Chọn tên Sheet</label><select id="b_sheetSel"></select></div>
+      <div class="field"><label>🎯 Chọn cột chứa link TikTok</label><select id="b_colSel"></select></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnPreview" class="btn ghost small">👁️ Xem link trong cột này</button>
+      <span class="mut small" id="bPickInfo"></span>
+    </div>
+    <div id="bColList" class="coltable"></div>
+    <div id="bPreview" class="box small hidden" style="margin-top:10px;white-space:pre-wrap;word-break:break-all"></div>
+  </div>
+
+  <div class="field" style="margin-top:14px"><label>✍️ Hoặc dán trực tiếp danh sách link (mỗi dòng 1 link)</label>
+    <textarea id="b_links" placeholder="https://www.tiktok.com/@.../video/123&#10;https://www.tiktok.com/@.../video/456"></textarea>
+  </div>
+  <div class="row">
+    <button id="btnBatch" class="btn">🚀 Phân tích hàng loạt</button>
+    <label class="check"><input type="checkbox" id="b_excel" checked> 📊 Kèm Excel Research Video</label>
+    <span class="mut small" id="bHint">Dùng chung bối cảnh sản xuất ở bước 2 (tối đa 100 link / đợt).</span>
+  </div>
+  <div id="batchErr" class="err hidden"></div>
+  <div id="batchCard" class="hidden" style="margin-top:16px">
+    <div class="bar"><i id="bBar"></i></div>
+    <div class="statusline"><span id="bStep">Đang chuẩn bị…</span> · <span id="bTime">0s</span></div>
+    <div class="dl">
+      <a id="bExcel" class="btn ghost small hidden" href="#" download>📊 Tải báo cáo Excel</a>
+      <span class="mut small" id="bSummary"></span>
+    </div>
+    <div id="bList" class="hist" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<!-- ============ LỊCH SỬ ============ -->
+<section class="card">
+  <h2>Lịch sử phân tích</h2>
+  <p class="hint">Gom theo <b>từng đợt bấm phân tích</b>. Bấm vào một đợt để xổ danh sách video; mỗi đợt hàng loạt có nút <b>Excel đợt</b>, mỗi video có nút <b>Xem báo cáo</b> và <b>Tải phân tích</b>.</p>
+  <div id="history" class="hist"><div class="mut small">Đang tải…</div></div>
+</section>
+
+<footer>Chạy 100% trên máy của bạn · Server chỉ nghe 127.0.0.1 · Dừng server bằng Ctrl+C trong cửa sổ terminal</footer>
+</div>
+
+<div id="lightbox" class="lightbox"><img id="lbImg" alt=""><div class="cap" id="lbCap"></div></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtMB = b => b > 1024*1024 ? (b/1048576).toFixed(1)+" MB" : (b/1024).toFixed(0)+" KB";
+
+let videoFile = null, pollTimer = null, startAt = 0, currentJob = null;
+let videoUrl = "";
+
+function refreshRunState(){
+  const has = !!videoFile || !!videoUrl;
+  $("#btnRun").disabled = !has;
+  $("#runHint").textContent = videoUrl
+    ? "Sẵn sàng với link TikTok! Bấm “Phân tích video” (server sẽ tải video về rồi phân tích)."
+    : (videoFile ? "Sẵn sàng! Bấm “Phân tích video”." : "Chọn 1 video hoặc dán link TikTok ở bước 1 để bắt đầu.");
+}
+
+/* ---------- tải cấu hình AI ---------- */
+async function loadConfig(){
+  const pill = $("#aiPill"), txt = $("#aiPillTxt");
+  try{
+    const r = await fetch("/api/config"); const c = await r.json();
+    if (c.ai_enabled){
+      pill.classList.add("ok"); txt.textContent = "AI sẵn sàng · " + (c.models[0] || c.provider || "");
+      const sel = $("#f_model");
+      (c.models||[]).forEach(m=>{
+        const o = document.createElement("option"); o.value = m; o.textContent = m; sel.appendChild(o);
+      });
+    } else {
+      pill.classList.add("bad"); txt.textContent = "AI chưa cấu hình — vẫn trích xuất được";
+    }
+  }catch(e){ pill.classList.add("bad"); txt.textContent = "Không kết nối được server"; }
+}
+
+/* ---------- mục tiêu gợi ý nhanh ---------- */
+const PRESETS = [
+  ["🎯 Bán hàng / conversion", {goal:"tăng conversion và bán hàng", out:""}],
+  ["⏱️ Giữ chân 3 giây đầu", {goal:"tăng tỷ lệ giữ chân 3 giây đầu (hook)"}],
+  ["👀 Tăng lượt xem", {goal:"tăng lượt xem và tỷ lệ xem hết"}],
+  ["💾 Tăng save/share", {goal:"tăng lượt lưu và chia sẻ"}],
+];
+(function(){
+  const box = $("#presets");
+  PRESETS.forEach(([label, vals])=>{
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = label;
+    b.onclick = () => { if (vals.goal) $("#f_goal").value = vals.goal; };
+    box.appendChild(b);
+  });
+})();
+
+/* ---------- chọn / kéo thả file ---------- */
+const drop = $("#drop"), fileInput = $("#fileInput");
+drop.addEventListener("click", () => fileInput.click());
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }});
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop", e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setVideo(f); });
+fileInput.addEventListener("change", () => { if (fileInput.files[0]) setVideo(fileInput.files[0]); });
+
+function setVideo(f){
+  videoFile = f;
+  $("#f_url").value = ""; videoUrl = "";
+  $("#vName").textContent = f.name;
+  $("#vSize").textContent = "· " + fmtMB(f.size);
+  $("#vinfo").classList.remove("hidden");
+  $("#btnRun").disabled = false;
+  $("#runHint").textContent = "Sẵn sàng! Bấm “Phân tích video”.";
+  hideResult(); hideProgress();
+}
+$("#vClear").onclick = () => {
+  videoFile = null; fileInput.value = "";
+  $("#f_url").value = ""; videoUrl = "";
+  $("#vinfo").classList.add("hidden");
+  refreshRunState();
+};
+$("#f_url").addEventListener("input", () => {
+  videoUrl = $("#f_url").value.trim();
+  if (videoUrl){
+    videoFile = null; fileInput.value = "";
+    $("#vName").textContent = videoUrl;
+    $("#vSize").textContent = "· link TikTok";
+    $("#vinfo").classList.remove("hidden");
+    hideResult(); hideProgress();
+  } else {
+    $("#vinfo").classList.add("hidden");
+  }
+  refreshRunState();
+});
+
+/* ---------- gửi phân tích ---------- */
+$("#btnRun").onclick = async () => {
+  if (!videoFile && !videoUrl) return;
+  const fd = new FormData();
+  if (videoUrl) fd.append("url", videoUrl);
+  else fd.append("video", videoFile);
+  ["goal","audience","product","platform","model","frames"].forEach(id => {
+    const el = $("#f_"+id), v = el ? el.value.trim() : "";
+    if (v) fd.append(id, v);
+  });
+  if ($("#f_dry").checked) fd.append("dry_run", "1");
+
+  $("#btnRun").disabled = true;
+  showProgress();
+  setStep(videoUrl ? "Đang tải video từ TikTok…" : "Đang tải video lên server…", 5);
+  try{
+    const r = await fetch("/api/analyze", {method:"POST", body:fd});
+    const data = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error(data.error || "Lỗi khi gửi video.");
+    currentJob = data.job_id;
+    startAt = Date.now();
+    poll();
+  }catch(e){
+    showError(e.message || String(e));
+    $("#btnRun").disabled = false;
+  }
+};
+
+$("#btnCancel").onclick = async () => {
+  if (!currentJob) return;
+  try{ await fetch(`/api/jobs/${currentJob}/cancel`, {method:"POST"}); }catch(e){}
+  stopPoll(); setStep("Đã huỷ bởi người dùng.", 0);
+  $("#btnRun").disabled = false;
+};
+
+function showProgress(){ $("#progressCard").classList.remove("hidden"); $("#progErr").classList.add("hidden");
+  $("#progLog").textContent = ""; $("#progHint").textContent = "Việc này thường mất 30 giây – vài phút tuỳ độ dài video.";
+  $("#progressCard").scrollIntoView({behavior:"smooth"}); }
+function hideProgress(){ $("#progressCard").classList.add("hidden"); stopPoll(); }
+function setStep(txt, pct){ $("#progStep").textContent = txt; if (pct != null) $("#progBar").style.width = pct + "%"; }
+function showError(msg){ const b = $("#progErr"); b.textContent = "❌ " + msg; b.classList.remove("hidden"); }
+
+function stepFromLog(log){
+  const t = log.join("\n");
+  if (/Phân tích bằng AI/.test(t)) return ["AI đang đọc video & viết báo cáo…", 70];
+  if (/OCR/.test(t)) return ["Đọc chữ trong khung hình (OCR)…", 45];
+  if (/phụ đề/.test(t)) return ["Kiểm tra phụ đề…", 38];
+  if (/âm thanh/.test(t)) return ["Đo tín hiệu âm thanh…", 30];
+  if (/Trích khung hình/.test(t)) return ["Trích khung hình…", 20];
+  if (/🎬/.test(t)) return ["Đọc thông số video…", 10];
+  return ["Đang xử lý…", 15];
+}
+
+function poll(){
+  stopPoll();
+  pollTimer = setInterval(tick, 1200);
+}
+function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+async function tick(){
+  if (!currentJob) return;
+  try{
+    const r = await fetch(`/api/jobs/${currentJob}`); const j = await r.json();
+    const logEl = $("#progLog");
+    const txt = (j.log || []).join("\n");
+    if (logEl.textContent !== txt){ logEl.textContent = txt; logEl.scrollTop = logEl.scrollHeight; }
+    const [s, p] = stepFromLog(j.log || []);
+    setStep(s, j.status === "running" ? Math.min(92, p) : p);
+    $("#progTime").textContent = Math.round((Date.now()-startAt)/1000) + "s đã trôi qua";
+
+    if (j.status === "done"){
+      stopPoll(); setStep("Hoàn thành!", 100);
+      renderResult(j.result);
+      $("#btnRun").disabled = false;
+      loadHistory();
+      $("#resultCard").scrollIntoView({behavior:"smooth"});
+    } else if (j.status === "error"){
+      stopPoll(); setStep("Gặp lỗi.", 100);
+      showError(j.error || "Phân tích thất bại. Hãy thử lại hoặc chọn model khác.");
+      $("#btnRun").disabled = false;
+    } else if (j.status === "cancelled"){
+      stopPoll(); $("#btnRun").disabled = false;
+    }
+  }catch(e){ /* đợi nhịp sau */ }
+}
+
+function hideResult(){ $("#resultCard").classList.add("hidden"); $("#resultCard").innerHTML = ""; }
+
+/* ---------- hiển thị kết quả ---------- */
+function scoreColor(s){ s = parseFloat(s); if (isNaN(s)) return "var(--acc)";
+  return s >= 7 ? "var(--good)" : (s >= 4.5 ? "var(--warn)" : "var(--bad)"); }
+function bullets(arr){ if (!arr || !arr.length) return ""; return "<ul>" + arr.map(x=>"<li>"+esc(x)+"</li>").join("") + "</ul>"; }
+function tagLevel(v){ const x = String(v||"").toLowerCase();
+  if (x.includes("cao")||x==="de") return "cao"; if (x.includes("trung")) return "trung_binh";
+  if (x.includes("kho")) return "kho"; return ""; }
+
+function renderResult(res){
+  const rep = (res && res.report) || {};
+  const a = rep.analysis || null;
+  const m = rep.meta || {};
+  const v = m.video || {};
+  const el = $("#resultCard");
+  let h = "";
+
+  h += `<h2>📊 Kết quả phân tích</h2>`;
+  h += `<p class="hint">${esc((res.meta && res.meta.file_name) || m.file || "")} · ${esc(rep.ai_model ? "Model: "+rep.ai_model : (rep.ai_error ? "Chưa có AI" : ""))}</p>`;
+
+  if (res.video_url || (res.meta && res.meta.source_url)){
+    h += `<p class="hint small">🔗 Nguồn: ${esc(res.meta && res.meta.source_url || res.video_url)}</p>`;
+  }
+  if (res.meta && res.meta.limited){
+    h += `<div class="err">⚠️ <b>Video giới hạn từ TikTok:</b> ${esc(res.meta.note || "TikTok không trả luồng video gốc")}</div>`;
+  }
+  if (res.video_url){
+    h += `<video class="preview" controls preload="metadata" src="${esc(res.video_url)}"></video>`;
+  }
+  h += `<div class="kv">
+    <div class="cell"><div class="k">Thời lượng</div><div class="v">${esc(m.duration_str||"—")}</div></div>
+    <div class="cell"><div class="k">Độ phân giải</div><div class="v">${esc(v.width||"?")}×${esc(v.height||"?")} ${esc(v.orientation||"")}</div></div>
+    <div class="cell"><div class="k">FPS</div><div class="v">${esc(v.fps ?? "—")}</div></div>
+    <div class="cell"><div class="k">Dung lượng</div><div class="v">${esc(m.size_mb ?? "—")} MB</div></div>
+    <div class="cell"><div class="k">Audio</div><div class="v">${m.has_audio ? "Có ("+esc((m.audio||{}).codec||"")+")" : "Không"}</div></div>
+    ${(() => { const u = rep.token_usage; if (!u || !u.total_tokens) return "";
+      const fmt = n => Number(n||0).toLocaleString("vi-VN");
+      const parts = [fmt(u.prompt_tokens)+" vào", fmt(u.completion_tokens)+" ra"];
+      if (u.cached_tokens) parts.push(fmt(u.cached_tokens)+" cache");
+      if (u.calls > 1) parts.push(u.calls+" lần gọi");
+      return `<div class="cell"><div class="k">Token phân tích</div><div class="v">${fmt(u.total_tokens)} <span class="mut small">(${parts.join(" · ")})</span></div></div>`;
+    })()}
+  </div>`;
+
+  const files = res.files || {};
+  if (Object.keys(files).length){
+    h += `<div class="dl">` +
+      (files.pdf ? `<a class="btn ghost small" href="${files.pdf}" download>📄 Tải báo cáo PDF</a>` : "") +
+      (files.md ? `<a class="btn ghost small" href="${files.md}" download>Tải báo cáo .md</a>` : "") +
+      (files.html ? `<a class="btn ghost small" href="${files.html}" target="_blank">Mở bản HTML</a>` : "") +
+      (files.json ? `<a class="btn ghost small" href="${files.json}" download>Tải dữ liệu .json</a>` : "") +
+      `</div>`;
+  }
+
+  if (!a){
+    h += `<div class="err">⚠️ Chưa có phân tích AI${rep.ai_error ? ": " + esc(rep.ai_error) : ""}. `
+       + `Bạn vẫn xem được timeline khung hình bên dưới — hoặc bỏ tick “Chỉ trích xuất” rồi chạy lại.</div>`;
+  } else {
+    const emptyMark = `<span class="mut">(trống — không quan sát được)</span>`;
+    const rv = v => (v === null || v === undefined || v === "") ? "" : String(v);
+    const secs = (a.san_pham_giay === null || a.san_pham_giay === undefined || a.san_pham_giay === "")
+      ? "" : (Number(a.san_pham_giay).toFixed(1).replace(/\.0$/, "") + "s");
+    const groups = [
+      ["Nhận diện", [["Sản phẩm", rv(a.san_pham)], ["Bối cảnh video", rv(a.boi_canh_video)]]],
+      ["Nhóm Content", [["Nhóm chính", rv(a.nhom_chinh)], ["Nhóm phụ", rv(a.nhom_phu)]]],
+      ["Hook", [["3 giây đầu nói gì, hình ảnh gì?", rv(a.hook_3s)]]],
+      ["Nội dung", [["Video đang khai thác vấn đề/góc nội dung nào?", rv(a.goc_noi_dung)]]],
+      ["Cách thể hiện", [["Video được triển khai theo hình thức nào?", rv(a.cach_the_hien)]]],
+      ["Điểm thu hút", [["Chi tiết nào khiến video đáng chú ý?", rv(a.diem_thu_hut)]]],
+      ["Sản phẩm", [["Sản phẩm xuất hiện như thế nào?", rv(a.san_pham_xuat_hien)], ["Sản phẩm xuất hiện ở giây thứ mấy?", secs]]],
+      ["Chốt đơn", [["Có yếu tố thúc đẩy mua hàng không?", rv(a.chot_don)]]],
+      ["Nhận định", [["Yếu tố nổi bật nhất của video", rv(a.nhan_dinh)]]],
+    ];
+    h += `<h3>📋 Bảng Research Video</h3><div class="resgrid">` + groups.map(([g, items]) =>
+      `<div class="box"><h4>${esc(g)}</h4>${items.map(([k, val]) =>
+        `<div class="ri"><div class="rk">${esc(k)}</div><div class="rv">${val ? esc(val) : emptyMark}</div></div>`).join("")}</div>`).join("") + `</div>`;
+
+    // Key win (phân tích bổ sung)
+    const kws = a.key_win || [];
+    if (kws.length){
+      h += `<h3>🏆 Key Win — điểm thắng đáng học</h3>`;
+      kws.forEach((kw, i) => {
+        h += `<div class="win"><div class="head"><b>${i+1}. ${esc(kw.ten||"")}</b>
+          <span class="tag">${esc(kw.moc_thoi_gian||"")}</span>
+          <span class="tag ${tagLevel(kw.muc_do)}">mức ${esc(kw.muc_do||"")}</span></div>
+          <div class="small"><b>Bằng chứng:</b> ${esc(kw.bang_chung||"")}</div>
+          <div class="small"><b>Vì sao thắng:</b> ${esc(kw.vi_sao_thang||"")}</div>
+          <div class="small"><b>Công thức copy:</b> <span style="color:#c7d2fe">${esc(kw.copy_duoc||"")}</span></div></div>`;
+      });
+    }
+
+    // Gợi ý hook thay thế
+    const altHooks = a.goi_y_hook_thay_the || [];
+    if (altHooks.length){
+      h += `<h3>💡 Gợi ý hook thay thế</h3><div class="box small">` + altHooks.map((x, i) => `<div>${i+1}. ${esc(x)}</div>`).join("") + `</div>`;
+    }
+
+    // Đề xuất áp dụng
+    const props = a.de_xuat_ap_dung || [];
+    if (props.length){
+      h += `<h3>🚀 Đề xuất áp dụng vào sản xuất</h3>`;
+      props.forEach((p, i) => {
+        h += `<div class="win"><div class="head"><b>${i+1}. ${esc(p.y_tuong||"")}</b>
+          <span class="tag ${tagLevel(p.uu_tien)}">ưu tiên ${esc(p.uu_tien||"")}</span>
+          <span class="tag ${tagLevel(p.do_kho)}">độ khó ${esc(p.do_kho||"")}</span></div>
+          ${p.lay_tu_key_win ? `<div class="small mut">Kế thừa từ: ${esc(p.lay_tu_key_win)}</div>` : ""}
+          <div class="small"><b>Cách làm:</b> ${esc(p.cach_lam||"")}</div>
+          ${p.vi_du_script ? `<div class="small"><b>Script mẫu:</b> <span style="color:#c7d2fe">“${esc(p.vi_du_script)}”</span></div>` : ""}
+          ${p.ky_vong ? `<div class="small mut">Kỳ vọng: ${esc(p.ky_vong)}</div>` : ""}</div>`;
+      });
+    }
+  }
+
+  // Timeline khung hình
+  const frames = rep.frames || [];
+  if (frames.length){
+    h += `<h3>🖼️ Timeline khung hình (${frames.length})</h3><p class="hint">Bấm vào ảnh để phóng to. Chữ bên dưới là OCR đọc được trên khung hình.</p>
+          <div class="gallery">`;
+    frames.forEach(f => {
+      const ocr = (f.ocr || []).join(" · ");
+      h += `<figure><img loading="lazy" src="${esc(f.url||"")}" alt="${esc(f.time_str||"")}"
+              data-full="${esc(f.url||"")}" data-cap="${esc(f.time_str||"")} · ${esc(f.kind||"")}${ocr ? " — "+esc(ocr) : ""}">
+            <figcaption>${esc(f.time_str||"")} · ${esc(f.kind||"")}${ocr ? `<span class="ocr">“${esc(ocr)}”</span>` : ""}</figcaption></figure>`;
+    });
+    h += `</div>`;
+  }
+
+  // Lời thoại ASR / phụ đề
+  if (rep.transcript && rep.transcript.text_timestamped){
+    const segs = (rep.transcript.segments || []).map(s =>
+      `<div><span class="mut">${esc(s.start_str||"")}-${esc(s.end_str||"")}</span> &nbsp;${esc(s.text||"")}</div>`).join("");
+    h += `<h3>🎙️ Lời thoại nghe được (ASR)</h3><div class="box small" style="white-space:pre-wrap">${segs}</div>`;
+  }
+  if (rep.subtitle){
+    h += `<h3>📝 Phụ đề nhúng</h3><div class="box small" style="white-space:pre-wrap">${esc(rep.subtitle)}</div>`;
+  }
+
+  el.innerHTML = h;
+  el.classList.remove("hidden");
+
+  el.querySelectorAll("figure img").forEach(img => {
+    img.addEventListener("click", () => {
+      $("#lbImg").src = img.dataset.full;
+      $("#lbCap").textContent = img.dataset.cap || "";
+      $("#lightbox").classList.add("on");
+    });
+  });
+}
+$("#lightbox").addEventListener("click", () => $("#lightbox").classList.remove("on"));
+
+/* ---------- lịch sử (gom theo đợt bấm phân tích) ---------- */
+function runTime(run){ return (run.created_at || "").slice(0, 16).replace("T", " "); }
+function runTitle(run){
+  if (run.kind === "batch"){
+    const src = (run.source || "");
+    if (src === "workbook") return "Phân tích hàng loạt từ file / Sheet";
+    if (src === "text") return "Phân tích hàng loạt danh sách dán";
+    return "Phân tích hàng loạt";
+  }
+  const it = (run.items || [])[0] || {};
+  return it.file || "Phân tích 1 video";
+}
+function runSub(run){
+  if (run.kind === "batch"){
+    const bits = [`${run.done || 0} thành công`];
+    if (run.errors) bits.push(`${run.errors} lỗi`);
+    const tk = (run.items || []).reduce((s, i) => s + (i.tokens || 0), 0);
+    if (tk) bits.push(tk.toLocaleString("vi-VN") + " token");
+    return bits.join(" · ");
+  }
+  const it = (run.items || [])[0] || {};
+  return [it.model || "", it.dry_run ? "chỉ trích xuất" : (it.has_analysis ? "có AI" : "chưa có AI")]
+    .filter(Boolean).join(" · ");
+}
+function dlLink(href, label, title){
+  return `<a href="${esc(href)}" download title="${esc(title||label)}">${label}</a>`;
+}
+function itemDownloads(it){
+  const files = it.files || {};
+  let h = "";
+  if (it.job_id && files.pdf) h += dlLink(files.pdf, "📄 PDF", "Tải báo cáo PDF");
+  if (it.job_id && files.md) h += dlLink(files.md, "📝 .md", "Tải báo cáo Markdown");
+  if (it.job_id && files.txt) h += dlLink(files.txt, "📃 .txt", "Tải báo cáo .txt");
+  if (it.job_id && files.json) h += dlLink(files.json, "🧾 .json", "Tải dữ liệu JSON");
+  return h;
+}
+
+async function loadHistory(){
+  const box = $("#history");
+  try{
+    const r = await fetch("/api/history"); const d = await r.json();
+    const runs = d.runs || [];
+    if (!runs.length){ box.innerHTML = `<div class="mut small">Chưa có phân tích nào. Hãy nộp video đầu tiên ở trên.</div>`; return; }
+    box.innerHTML = "";
+    runs.forEach(run => {
+      const wrap = document.createElement("div"); wrap.className = "run";
+      const n = run.total || (run.items || []).length;
+      const isBatch = run.kind === "batch";
+      const badge = isBatch ? `<span class="badge batch">Hàng loạt</span>` : `<span class="badge single">1 video</span>`;
+      const head = document.createElement("div"); head.className = "head";
+      head.innerHTML = `<span class="caret">▸</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(runTitle(run))}</div>
+          <div class="mut small">${esc(runTime(run))} · ${esc(runSub(run))}</div>
+        </div>
+        ${badge}
+        <span class="cnt">${n} video${isBatch && run.excel_url ? " · " + dlLink(run.excel_url, "📊 Excel đợt", "Tải báo cáo Excel Research Video của cả đợt") : ""}</span>`;
+      head.querySelectorAll("a").forEach(a => a.addEventListener("click", e => e.stopPropagation()));
+      const body = document.createElement("div"); body.className = "body hidden";
+      (run.items || []).forEach((it, i) => {
+        const row = document.createElement("div"); row.className = "vrow";
+        const sc = it.score != null ? `<span class="sc" style="color:${scoreColor(it.score)}">${esc(it.score)}</span>` : `<span class="sc mut">—</span>`;
+        const state = it.status === "error"
+          ? `<span class="mut small" style="color:#fca5a5">❌ ${esc((it.error || "Lỗi").slice(0, 120))}</span>`
+          : (it.status && it.status !== "done" && it.status !== "queued"
+              ? `<span class="mut small">${esc(it.status)}</span>`
+              : `<span class="mut small">${esc(it.created_at || "")}${it.row ? " · dòng " + esc(it.row) : ""}${it.tokens ? " · " + Number(it.tokens).toLocaleString("vi-VN") + " token" : ""}</span>`);
+        const label = it.file || it.url || ("Video " + (it.index || i + 1));
+        const view = it.job_id && it.status === "done"
+          ? `<button type="button" data-open="${esc(it.job_id)}">👁️ Xem báo cáo</button>` : "";
+        const dls = it.status === "done" ? itemDownloads(it) : "";
+        row.innerHTML = `${sc}
+          <div style="flex:1;min-width:0">
+            <div class="name" title="${esc(it.url || label)}">${esc(label)}</div>
+            <div>${state}</div>
+          </div>
+          <div class="acts">${view}${dls}</div>`;
+        row.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openJob(b.dataset.open)));
+        body.appendChild(row);
+      });
+      head.addEventListener("click", () => {
+        const open = body.classList.toggle("hidden");
+        head.querySelector(".caret").textContent = open ? "▸" : "▾";
+      });
+      wrap.appendChild(head); wrap.appendChild(body);
+      box.appendChild(wrap);
+    });
+  }catch(e){ box.innerHTML = `<div class="mut small">Không tải được lịch sử.</div>`; }
+}
+
+async function openJob(id){
+  try{
+    const r = await fetch(`/api/jobs/${id}`); const j = await r.json();
+    if (j.status === "done" && j.result){ renderResult(j.result); $("#resultCard").scrollIntoView({behavior:"smooth"}); }
+    else if (j.error) alert("Không mở được: " + j.error);
+  }catch(e){ alert("Lỗi tải kết quả."); }
+}
+
+/* ---------- chọn file / Google Sheet và chọn sheet+cột ---------- */
+let wbSession = null, wbFile = null, wbInfo = null;
+
+const bDrop = $("#b_drop"), bFileInput = $("#b_file");
+bDrop.addEventListener("click", () => bFileInput.click());
+bDrop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); bFileInput.click(); } });
+["dragenter","dragover"].forEach(ev => bDrop.addEventListener(ev, e => { e.preventDefault(); bDrop.classList.add("drag"); }));
+["dragleave","drop"].forEach(ev => bDrop.addEventListener(ev, e => { e.preventDefault(); bDrop.classList.remove("drag"); }));
+bDrop.addEventListener("drop", e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setBatchFile(f); });
+bFileInput.addEventListener("change", () => { if (bFileInput.files[0]) setBatchFile(bFileInput.files[0]); });
+
+function setBatchFile(f){
+  wbFile = f; wbSession = null; wbInfo = null;
+  $("#b_fileName").textContent = "📄 " + f.name;
+  $("#pickBox").classList.add("hidden");
+  $("#bInspectHint").textContent = "Đã chọn file — bấm “Đọc cấu trúc” để chọn Sheet & cột.";
+}
+
+function showBatchErr(msg){ const b = $("#batchErr"); b.textContent = "❌ " + msg; b.classList.remove("hidden"); }
+function hideBatchErr(){ $("#batchErr").classList.add("hidden"); }
+
+function fillColumns(info, sheetIdx){
+  const sh = info.sheets[Number(sheetIdx)];
+  const sel = $("#b_colSel");
+  sel.innerHTML = "";
+  if (!sh){ return; }
+  sh.columns.forEach(c => {
+    const o = document.createElement("option");
+    o.value = c.key;
+    o.textContent = `${c.label} (${c.letter}) — ${c.links} link`;
+    sel.appendChild(o);
+  });
+  // gợi ý cột nhiều link nhất trong sheet này
+  const best = sh.columns.reduce((a, c) => (c.links > (a ? a.links : -1) ? c : a), null);
+  if (best) sel.value = best.key;
+  renderColCards(sh);
+  const s = $("#b_sheetSel");
+  $("#bPickInfo").textContent = `
+    Sheet “${sh.name}” · ${sh.rows} dòng · dòng tiêu đề: ${sh.header_row + 1} · cột đang chọn: ${sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : ""}`;
+  $("#bPreview").classList.add("hidden");
+}
+
+function renderColCards(sh){
+  const box = $("#bColList");
+  box.innerHTML = "";
+  sh.columns.forEach(c => {
+    const d = document.createElement("div");
+    d.className = "c" + (c.links ? " link" : "") + (String($("#b_colSel").value) === String(c.key) ? " sel" : "");
+    d.title = c.sample.join("\n") || "";
+    d.innerHTML = `<div class="n">${esc(c.label)} (${esc(c.letter)})</div><div class="m">${c.links} link${c.sample[0] ? " · VD: " + esc(c.sample[0]) : ""}</div>`;
+    d.onclick = () => { $("#b_colSel").value = c.key; renderColCards(sh); updatePickInfo(sh); };
+    box.appendChild(d);
+  });
+}
+
+function updatePickInfo(sh){
+  const sel = $("#b_colSel"), c = (sh.columns || []).find(x => String(x.key) === String(sel.value));
+  if (!c) return;
+  $("#bPickInfo").textContent = `Sheet “${sh.name}” · ${sh.rows} dòng · dòng tiêu đề: ${sh.header_row + 1} · cột đang chọn: ${c.label} (${c.letter}) — ${c.links} link`;
+  $("#bPreview").classList.add("hidden");
+}
+
+$("#b_sheetSel").addEventListener("change", () => { if (wbInfo) fillColumns(wbInfo, $("#b_sheetSel").value); });
+$("#b_colSel").addEventListener("change", () => { const sh = wbInfo && wbInfo.sheets[Number($("#b_sheetSel").value)]; if (!sh) return; renderColCards(sh); updatePickInfo(sh); });
+
+$("#btnInspect").onclick = async () => {
+  const sheetUrl = $("#b_sheet").value.trim();
+  if (!sheetUrl && !wbFile){ showBatchErr("Hãy dán link Google Sheet hoặc chọn file .xlsx / .xls / .csv trước."); return; }
+  hideBatchErr();
+  const btn = $("#btnInspect"); btn.disabled = true;
+  $("#bInspectHint").textContent = "Đang đọc cấu trúc file (tên sheet & cột)…";
+  const fd = new FormData();
+  if (sheetUrl) fd.append("sheet_url", sheetUrl); else fd.append("file", wbFile);
+  try{
+    const r = await fetch("/api/batch/inspect", {method:"POST", body:fd});
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error(d.error || "Không đọc được cấu trúc file.");
+    wbInfo = d; wbSession = d.session_id;
+    const sel = $("#b_sheetSel"); sel.innerHTML = "";
+    d.sheets.forEach(s => {
+      const o = document.createElement("option"); o.value = s.index;
+      o.textContent = `${s.name} — ${s.rows} dòng`;
+      sel.appendChild(o);
+    });
+    const sug = d.suggest || {};
+    if (sug.sheet_key != null) sel.value = sug.sheet_key;
+    fillColumns(d, sel.value);
+    if (sug.col_key != null) $("#b_colSel").value = sug.col_key;
+    $("#pickBox").classList.remove("hidden");
+    $("#pickBox").scrollIntoView({behavior:"smooth"});
+    $("#bInspectHint").textContent = `Đã đọc ${d.sheets.length} sheet từ “${d.name}”. Chọn Sheet & cột bên dưới rồi bấm Phân tích hàng loạt.`;
+  }catch(e){
+    showBatchErr(e.message || String(e));
+    $("#bInspectHint").textContent = "Đọc cấu trúc thất bại — kiểm tra lại link/file rồi thử lại.";
+  }
+  btn.disabled = false;
+};
+
+$("#btnPreview").onclick = async () => {
+  if (!wbSession){ showBatchErr("Hãy bấm “Đọc cấu trúc” trước."); return; }
+  hideBatchErr();
+  const fd = new FormData();
+  fd.append("session_id", wbSession);
+  fd.append("sheet_key", $("#b_sheetSel").value);
+  fd.append("col_key", $("#b_colSel").value);
+  $("#bPreview").classList.remove("hidden");
+  $("#bPreview").textContent = "Đang xem thử…";
+  try{
+    const r = await fetch("/api/batch/preview", {method:"POST", body:fd});
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error(d.error || "Không xem thử được.");
+    const lines = d.links || [];
+    $("#bPreview").textContent = `Sheet “${d.sheet}” · cột ${d.column} (${d.letter}) — ${d.count} link:\n` +
+      (lines.length ? lines.map((u,i)=>`${i+1}. ${u}`).join("\n") : "(cột này không có link)");
+  }catch(e){
+    $("#bPreview").textContent = "❌ " + (e.message || String(e));
+  }
+};
+
+/* ---------- phân tích hàng loạt ---------- */
+let batchId = null, batchTimer = null, batchStart = 0;
+
+function batchContext(fd){
+  ["goal","audience","product","platform","model","frames"].forEach(id => {
+    const el = $("#f_"+id), v = el ? el.value.trim() : "";
+    if (v) fd.append(id, v);
+  });
+  if ($("#f_dry").checked) fd.append("dry_run", "1");
+  fd.append("excel", $("#b_excel").checked ? "1" : "0");
+}
+
+function renderBatch(b){
+  const done = b.done || 0, errs = b.errors || 0, total = b.total || 0;
+  const pct = total ? Math.round(((done + errs) / total) * 100) : 0;
+  $("#bBar").style.width = pct + "%";
+  $("#bStep").textContent = b.status === "done"
+    ? `Hoàn thành: ${done} thành công · ${errs} lỗi / ${total} link`
+    : `Đang xử lý: ${done + errs}/${total} (${done} xong · ${errs} lỗi)`;
+  $("#bTime").textContent = b.elapsed != null ? Math.round(b.elapsed) + "s" : Math.round((Date.now()-batchStart)/1000) + "s";
+  $("#bSummary").textContent = `Tổng token: ${(b.items||[]).reduce((s,i)=>s+(i.tokens||0),0).toLocaleString("vi-VN")} · ${done} báo cáo .txt · ${errs} lỗi`;
+  const bx = $("#bExcel");
+  if (b.excel_url){ bx.href = b.excel_url; bx.classList.remove("hidden"); } else { bx.classList.add("hidden"); }
+
+  const list = $("#bList");
+  list.innerHTML = "";
+  (b.items || []).forEach(it => {
+    const cls = it.status === "done" ? "ok" : (it.status === "error" ? "bad" : "");
+    const ic = it.status === "done" ? "✅" : (it.status === "error" ? "❌" : (it.status === "running" ? '<span class="spin"></span>' : "⏳"));
+    let info = "";
+    if (it.status === "done"){
+      info = `điểm ${it.score ?? "—"} · ${(it.tokens||0).toLocaleString("vi-VN")} token · ${it.txt_name||""}` +
+             (it.limited ? " · ⚠️ video giới hạn" : "") +
+             (it.has_ai === false ? " · ⚠️ chưa có phân tích AI (bật lại chế độ AI rồi chạy lại nếu cần)" : "");
+    } else if (it.status === "error"){
+      info = it.error || "Lỗi không rõ";
+    } else if (it.status === "running"){
+      info = (it.log_tail || []).slice(-1)[0] || "Đang tải & phân tích…";
+    } else {
+      info = "đang chờ";
+    }
+    const div = document.createElement("div");
+    div.className = "batch-item " + cls;
+    div.innerHTML = `<div class="ic">${ic}</div><div style="flex:1;min-width:0">
+      <div class="u">${it.index}. ${esc(it.url)}</div>
+      <div class="d ${it.status==="error"?"bad":""}">${esc(info)}</div></div>`;
+    list.appendChild(div);
+  });
+
+}
+
+function stopBatchPoll(){ if (batchTimer) { clearInterval(batchTimer); batchTimer = null; } }
+
+async function pollBatch(){
+  if (!batchId) return;
+  try{
+    const r = await fetch(`/api/batch/${batchId}`);
+    const b = await r.json();
+    if (!r.ok) throw new Error(b.error || "Lỗi đọc trạng thái");
+    renderBatch(b);
+    if (b.status === "done" || b.status === "error"){
+      stopBatchPoll();
+      $("#btnBatch").disabled = false;
+      if (b.status === "error"){ $("#batchErr").textContent = "❌ " + (b.error || "Phân tích hàng loạt thất bại."); $("#batchErr").classList.remove("hidden"); }
+      loadHistory();
+    }
+  }catch(e){ /* đợi nhịp sau */ }
+}
+
+$("#btnBatch").onclick = async () => {
+  const sheet = $("#b_sheet").value.trim(), links = $("#b_links").value.trim();
+  const picking = !$("#pickBox").classList.contains("hidden") && wbSession;
+  if (!sheet && !links && !wbFile && !picking){ showBatchErr("Hãy đọc cấu trúc file rồi chọn Sheet/cột, dán link Google Sheet, hoặc dán danh sách link."); return; }
+  const fd = new FormData();
+  if (picking){
+    fd.append("session_id", wbSession);
+    fd.append("sheet_key", $("#b_sheetSel").value);
+    fd.append("col_key", $("#b_colSel").value);
+  } else if (sheet){
+    fd.append("sheet_url", sheet);
+    if (!$("#pickBox").classList.contains("hidden")){
+      fd.append("sheet_key", $("#b_sheetSel").value);
+      fd.append("col_key", $("#b_colSel").value);
+    }
+  } else if (wbFile){
+    fd.append("file", wbFile);
+  } else if (links){
+    fd.append("links", links);
+  }
+  batchContext(fd);
+
+  $("#batchErr").classList.add("hidden");
+  $("#batchCard").classList.remove("hidden");
+  $("#bExcel").classList.add("hidden");
+  $("#bList").innerHTML = ""; $("#bBar").style.width = "0%";
+  $("#bStep").textContent = "Đang đọc danh sách link…"; $("#bSummary").textContent = "";
+  $("#btnBatch").disabled = true;
+  $("#batchCard").scrollIntoView({behavior:"smooth"});
+  try{
+    const r = await fetch("/api/batch", {method:"POST", body:fd});
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error(d.error || "Không bắt đầu được đợt phân tích.");
+    batchId = d.batch_id; batchStart = Date.now();
+    stopBatchPoll(); batchTimer = setInterval(pollBatch, 1500); pollBatch();
+  }catch(e){
+    $("#batchErr").textContent = "❌ " + (e.message || String(e));
+    $("#batchErr").classList.remove("hidden");
+    $("#btnBatch").disabled = false;
+  }
+};
+
+loadConfig(); loadHistory();
+</script>
+</body>
+</html>

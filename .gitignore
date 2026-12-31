@@ -1,0 +1,30 @@
+# Secrets & local config — KHÔNG bao giờ commit
+.env
+.env.local
+*.env
+!.env.example
+
+# Runtime data (outputs/uploads ~250MB trên máy dev)
+outputs/
+uploads/
+test_assets/
+_sessions/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temp scripts khi đang phát triển
+_t_*.py
+scratch/

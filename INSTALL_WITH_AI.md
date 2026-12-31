@@ -1,0 +1,75 @@
+# Video Analyzer — Hướng dẫn cài đặt nhờ AI agent
+
+Bạn (AI agent: Antigravity / Claude Code / Cursor / ChatGPT...) hãy làm theo từng bước dưới đây để cài tool này trên máy của người dùng. **Không đoán**: kiểm tra lệnh nào có sẵn trước khi chạy, báo rõ lỗi nếu thiếu, không vượt CAPTCHA/đăng nhập.
+
+## 1. Kiểm tra môi trường
+
+```bash
+python --version        # cần 3.10–3.12 (3.13+ có thể lỗi wheel của faster-whisper/rapidocr)
+pip --version
+ffmpeg -version         # cần có ffmpeg + ffprobe trong PATH
+ffprobe -version
+```
+
+- Thiếu Python → hướng dẫn người dùng cài từ https://www.python.org (Windows nhớ tick *"Add python.exe to PATH"*), hoặc `winget install Python.Python.3.12`.
+- Thiếu FFmpeg → Windows: `winget install Gyan.FFmpeg` rồi mở terminal mới; macOS: `brew install ffmpeg`; Linux: `sudo apt install ffmpeg`.
+- Muốn xuất PDF cần Chrome/Edge (tool tự dò đường dẫn phổ biến, không có thì bỏ qua PDF, không lỗi).
+
+## 2. Tạo môi trường ảo + cài thư viện
+
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS/Linux:
+source .venv/bin/activate
+
+pip install -U pip
+pip install -r requirements.txt
+```
+
+Lần đầu `faster-whisper` sẽ tải model `Systran/faster-whisper-small` (~500MB) vào `~/.cache/huggingface/` khi chạy phân tích ASR đầu tiên — báo trước cho người dùng để họ không tưởng bị treo. Có thể tắt ASR bằng `--no-asr`.
+
+## 3. Cấu hình AI (chọn 1 phương án)
+
+Sao chép mẫu rồi điền key thật — **tuyệt đối không commit file `.env`**:
+
+```bash
+copy .env.example .env        # macOS/Linux: cp .env.example .env
+```
+
+- **Google Gemini trực tiếp** (dễ nhất): lấy key tại https://aistudio.google.com/apikey rồi đặt
+  `GEMINI_API_KEY=AIza...`, `GEMINI_BASE_URL=https://generativelanguage.googleapis.com`, `VIDEO_MODEL=gemini-2.5-flash`.
+- **OpenAI / OpenRouter**: `VIDEO_PROVIDER=openai`, `OPENAI_API_KEY=sk-...`, `OPENAI_BASE_URL=https://api.openai.com/v1`, `VIDEO_MODEL=gpt-4o-mini`.
+- **Gateway local agy-byom** (nếu người dùng đã chạy): giữ nguyên khối mẫu `127.0.0.1:24180` trong `.env.example`.
+- **Không có key**: vẫn chạy được chế độ trích xuất (frame/OCR/ASR) bằng `--dry-run`.
+
+## 4. Chạy thử
+
+```bash
+python web.py --port 8765 --no-browser
+# hoặc chạy nền giao diện mặc định:  python web.py
+```
+
+Mở http://127.0.0.1:8765/ → kéo 1 video ngắn vào, bấm **Phân tích video**, chờ báo cáo hiện ra. Kiểm tra nhanh bằng CLI không cần key:
+
+```bash
+python analyze.py <video.mp4> --dry-run
+```
+
+## 5. Lỗi thường gặp
+
+| Triệu chứng | Cách xử lý |
+|---|---|
+| `Không tìm thấy 'ffmpeg'` | Cài FFmpeg + mở terminal mới (PATH chưa nạp) |
+| `ModuleNotFoundError: requests/openpyxl` | `pip install -r requirements.txt` trong `.venv` đã activate |
+| ASR tải model rất lâu lần đầu | Bình thường (~500MB); chạy lại sẽ dùng cache |
+| Báo lỗi thiếu API key | Kiểm tra `.env` đã copy từ `.env.example` và điền key đúng |
+| Cổng 8765 bị chiếm | `python web.py --port 8766` |
+| PDF không được tạo | Cài Chrome/Edge (Windows thường đã có Edge); phần còn lại vẫn hoạt động |
+
+## Ghi chú cho AI agent
+
+- Chỉ nghe trên `127.0.0.1` — không mở ra mạng ngoài.
+- Dữ liệu chạy nằm ở `outputs/` và `uploads/` (đã gitignore) — không cần commit.
+- Đừng in API key ra log/báo cáo.
