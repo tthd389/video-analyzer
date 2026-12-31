@@ -1274,24 +1274,77 @@ def analyze_with_ai(
     return None, " | ".join(errors[-6:]), usage_total
 
 
+def _auto_local_gateway() -> tuple[str, str]:
+    """Tự dò gateway AI local đang chạy sẵn (agy-byom / Ollama / LM Studio...).
+
+    Trả về (base_url, api_key) hoặc ("", "") nếu không thấy. Không gọi mạng ngoài,
+    chỉ thăm dò localhost với timeout ngắn; không đọc file cấu hình chứa key của app khác.
+    """
+    import urllib.error
+    import urllib.request
+
+    candidates = [
+        ("http://127.0.0.1:24180", "agy-byom-local"),   # agy-byom (Antigravity)
+        ("http://127.0.0.1:11434/v1", "ollama"),        # Ollama OpenAI-compatible
+        ("http://127.0.0.1:1234/v1", "lm-studio"),      # LM Studio
+    ]
+    for base, key in candidates:
+        try:
+            req = urllib.request.Request(base + "/models", headers={"Authorization": f"Bearer {key}"})
+            with urllib.request.urlopen(req, timeout=0.8):
+                return base, key
+        except urllib.error.HTTPError:
+            # Gateway trả 401 nghĩa là có service chạy nhưng cần key riêng -> không đoán key
+            continue
+        except Exception:
+            continue
+    return "", ""
+
+
 def resolve_ai_config() -> dict[str, Any]:
+    """Ưu tiên cấu hình người dùng đặt, rồi tự dò gateway/env đang có sẵn.
+
+    Không cần điền .env nếu trên máy đã có agy-byom / Ollama / LM Studio,
+    hoặc đã export sẵn biến môi trường (kiểu `key` / `model` mà AI agent đang dùng).
+    """
     provider = (os.getenv("VIDEO_PROVIDER") or "").strip().lower()
     base = (os.getenv("GEMINI_BASE_URL") or os.getenv("GOOGLE_GEMINI_BASE_URL") or "").strip()
     key = (os.getenv("GEMINI_API_KEY") or "").strip()
     fallback = [m.strip() for m in (os.getenv("VIDEO_FALLBACK_MODELS") or "").split(",") if m.strip()]
 
+    # Tự dò gateway local / key đã export sẵn trong phiên terminal này
+    auto_note = ""
+    if not (key or os.getenv("OPENAI_API_KEY") or provider == "openai"):
+        for env_key in ("GOOGLE_GEMINI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"):
+            v = (os.getenv(env_key) or "").strip()
+            if v and ("127.0.0.1" in v or "localhost" in v):
+                base = base or v
+                break
+        if not base:
+            guessed_base, guessed_key = _auto_local_gateway()
+            if guessed_base:
+                base, key = guessed_base, guessed_key
+                auto_note = " (tự phát hiện gateway local)"
+        if not key and base and ("127.0.0.1" in base or "localhost" in base):
+            key = "agy-byom-local"
+    if not key and not os.getenv("OPENAI_API_KEY"):
+        key = (os.getenv("ANTHROPIC_API_KEY") or os.getenv("AI_API_KEY") or "").strip()
+
     if provider == "openai":
-        base = (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip()
-        key = (os.getenv("OPENAI_API_KEY") or "").strip()
+        base = (os.getenv("OPENAI_BASE_URL") or base or "https://api.openai.com/v1").strip()
+        key = (os.getenv("OPENAI_API_KEY") or key).strip()
     elif not provider:
         if key and "127.0.0.1" not in base and "localhost" not in base:
             provider = "gemini"
         elif os.getenv("OPENAI_API_KEY"):
             provider = "openai"
+            key = (os.getenv("OPENAI_API_KEY") or "").strip()
+            base = (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").strip()
         elif key:
             provider = "gemini"
         else:
-            return {"enabled": False, "reason": "Chưa cấu hình API key (xem .env.example)"}
+            return {"enabled": False,
+                    "reason": "Chưa có API key/gateway local. Chạy --dry-run, hoặc nhờ AI agent cài theo INSTALL_WITH_AI.md"}
 
     if not key:
         key = "agy-byom-local" if ("127.0.0.1" in base or "localhost" in base) else ""
@@ -1309,7 +1362,9 @@ def resolve_ai_config() -> dict[str, Any]:
             primary = "gemini-2.5-flash" if provider == "gemini" else "gpt-4o-mini"
 
     models = list(dict.fromkeys([primary] + fallback))
-    return {"enabled": True, "provider": provider, "api_key": key, "base_url": base or "https://generativelanguage.googleapis.com", "models": models}
+    return {"enabled": True, "provider": provider, "api_key": key,
+            "base_url": base or "https://generativelanguage.googleapis.com",
+            "models": models, "auto_detected": bool(auto_note)}
 
 
 # ---------------------------------------------------------------------------

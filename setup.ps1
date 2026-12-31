@@ -34,10 +34,8 @@ if (-not (Test-Path '.venv')) { & $py -m venv .venv }
 & '.venv\Scripts\python.exe' -m pip install -U pip
 & '.venv\Scripts\python.exe' -m pip install -r requirements.txt
 
-Step 'Tạo .env từ .env.example (nếu chưa có)'
-if (-not (Test-Path '.env')) {
-  Copy-Item '.env.example' '.env'
-  Write-Host '.env đã được tạo. Mở file này và điền GEMINI_API_KEY (https://aistudio.google.com/apikey) nếu muốn dùng Gemini trực tiếp.' -ForegroundColor Yellow
-}
+Step 'Kiểm tra nguồn AI có sẵn (không cần điền key)'
+& '.venv\Scripts\python.exe' -c "import analyze; c=analyze.resolve_ai_config(); print('AI:', ('tu do thay ' + str(c.get('base_url'))) if c.get('enabled') else c.get('reason'))"
+Write-Host 'Nếu chưa thấy AI, copy .env.example thành .env và điền key (xem INSTALL_WITH_AI.md).' -ForegroundColor Yellow
 
 Write-Host "`nOK! Chạy:  .venv\Scripts\python.exe web.py   rồi mở http://127.0.0.1:8765/" -ForegroundColor Green

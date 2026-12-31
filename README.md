@@ -12,13 +12,15 @@ cd video-analyzer
 python -m venv .venv
 .venv\Scripts\Activate.ps1        # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env             # macOS/Linux: cp .env.example .env
-# Mở .env, điền GEMINI_API_KEY (lấy tại https://aistudio.google.com/apikey)
 python web.py                      # mở http://127.0.0.1:8765/
 ```
 
-Không có API key vẫn chạy được ở chế độ `--dry-run` (chỉ trích khung hình + OCR + ASR, không gọi AI).
-Nếu dùng gateway local `agy-byom` thì xem hướng dẫn trong `.env.example`.
+**Không cần điền API key nếu máy đã có sẵn AI agent / gateway local.** Tool tự dò theo thứ tự:
+1. Biến môi trường đã export sẵn trong terminal (`GEMINI_API_KEY` / `GOOGLE_GEMINI_BASE_URL` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `AI_API_KEY`).
+2. Gateway local đang chạy: `agy-byom` (`127.0.0.1:24180`, dùng chung model với Antigravity) → `Ollama` (`11434`) → `LM Studio` (`1234`).
+3. Nếu không thấy gì, vẫn chạy được chế độ `--dry-run` (trích khung hình + OCR + ASR).
+
+Muốn dùng key riêng (Gemini / OpenAI / OpenRouter): `copy .env.example .env` rồi điền một dòng vào `.env`, xem [Cấu hình AI](#cấu-hình-ai-tuỳ-chọn).
 
 ## Chạy nhanh
 
@@ -113,8 +115,8 @@ Kết quả xuất ra `outputs\<tên_video>\`:
 
 ## Cấu hình AI (tuỳ chọn)
 
-Mặc định tool **tự phát hiện** gateway local `agy-byom` (`GOOGLE_GEMINI_BASE_URL`) hoặc biến `GEMINI_API_KEY`,
-và tự thử lần lượt các model dự phòng nếu model trước lỗi / hết quota.
+Mặc định tool **tự dò** theo thứ tự: biến môi trường đã export sẵn (`GEMINI_API_KEY`, `GOOGLE_GEMINI_BASE_URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AI_API_KEY`) → gateway local đang chạy (`agy-byom` 127.0.0.1:24180, `Ollama` 11434, `LM Studio` 1234) → không có thì vẫn chạy `--dry-run`.
+Và tự thử lần lượt các model dự phòng nếu model trước lỗi / hết quota. Lưu ý: chế độ dùng gateway local / key sẵn có chỉ là tiện lợi cho máy đã cài sẵn; muốn ổn định lâu dài vẫn nên điền key riêng.
 
 Nếu muốn dùng API trực tiếp, copy [.env.example](.env.example) thành `.env` và điền một trong các phương án:
 

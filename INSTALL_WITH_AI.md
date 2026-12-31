@@ -12,7 +12,7 @@ cd video-analyzer
 ```
 
 Không có `git` thì tải ZIP từ GitHub → *Code → Download ZIP* rồi giải nén. Hoặc chạy nhanh script tự động có sẵn trong repo:
-Windows: `powershell -ExecutionPolicy Bypass -File setup.ps1` — macOS/Linux: `chmod +x setup.sh && ./setup.sh` (script tự kiểm tra Python/FFmpeg, tạo `.venv`, cài `requirements.txt`, tạo `.env`).
+Windows: `powershell -ExecutionPolicy Bypass -File setup.ps1` — macOS/Linux: `chmod +x setup.sh && ./setup.sh` (script tự kiểm tra Python/FFmpeg, tạo `.venv`, cài `requirements.txt`).
 
 ## 1. Kiểm tra môi trường
 
@@ -42,19 +42,20 @@ pip install -r requirements.txt
 
 Lần đầu `faster-whisper` sẽ tải model `Systran/faster-whisper-small` (~500MB) vào `~/.cache/huggingface/` khi chạy phân tích ASR đầu tiên — báo trước cho người dùng để họ không tưởng bị treo. Có thể tắt ASR bằng `--no-asr`.
 
-## 3. Cấu hình AI (chọn 1 phương án)
+## 3. Cấu hình AI — thường thì KHÔNG CẦN làm gì cả
 
-Sao chép mẫu rồi điền key thật — **tuyệt đối không commit file `.env`**:
+Tool **tự dò** nguồn AI có sẵn trên máy, theo thứ tự:
+1. Biến môi trường đang export sẵn trong terminal (`GEMINI_API_KEY`, `GOOGLE_GEMINI_BASE_URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AI_API_KEY`) — chính là key mà AI agent đang dùng nếu bạn chạy tool từ terminal của agent đó.
+2. Gateway local đang chạy: **agy-byom** (`127.0.0.1:24180`, dùng chung subscription/model với Antigravity) → **Ollama** (`127.0.0.1:11434/v1`) → **LM Studio** (`127.0.0.1:1234/v1`).
 
-```bash
-copy .env.example .env        # macOS/Linux: cp .env.example .env
-```
+→ Nếu người dùng đang dùng Antigravity/agy-byom, hoặc đã cài Ollama/LM Studio, **bỏ qua bước này**, chạy thẳng bước 4. Không cần copy `.env`, không cần điền key.
 
-- **Google Gemini trực tiếp** (dễ nhất): lấy key tại https://aistudio.google.com/apikey rồi đặt
-  `GEMINI_API_KEY=AIza...`, `GEMINI_BASE_URL=https://generativelanguage.googleapis.com`, `VIDEO_MODEL=gemini-2.5-flash`.
-- **OpenAI / OpenRouter**: `VIDEO_PROVIDER=openai`, `OPENAI_API_KEY=sk-...`, `OPENAI_BASE_URL=https://api.openai.com/v1`, `VIDEO_MODEL=gpt-4o-mini`.
-- **Gateway local agy-byom** (nếu người dùng đã chạy): giữ nguyên khối mẫu `127.0.0.1:24180` trong `.env.example`.
-- **Không có key**: vẫn chạy được chế độ trích xuất (frame/OCR/ASR) bằng `--dry-run`.
+Chỉ khi tool báo `Chưa có API key/gateway local` thì mới chọn 1 phương án:
+- **Gemini trực tiếp**: `copy .env.example .env` (`cp` trên macOS/Linux), rồi điền `GEMINI_API_KEY=AIza...` (lấy tại https://aistudio.google.com/apikey) và `VIDEO_MODEL=gemini-2.5-flash`.
+- **OpenAI / OpenRouter**: điền `VIDEO_PROVIDER=openai`, `OPENAI_API_KEY=sk-...`, `OPENAI_BASE_URL=https://api.openai.com/v1`.
+- **Không có key**: vẫn chạy được chế độ trích xuất (`python analyze.py video.mp4 --dry-run`), hoặc nhờ AI agent đang mở trên máy phân tích giúp phần AI.
+
+> Không commit `.env` (đã nằm trong `.gitignore`). Không in API key ra log hay báo cáo.
 
 ## 4. Chạy thử
 
@@ -76,7 +77,7 @@ python analyze.py <video.mp4> --dry-run
 | `Không tìm thấy 'ffmpeg'` | Cài FFmpeg + mở terminal mới (PATH chưa nạp) |
 | `ModuleNotFoundError: requests/openpyxl` | `pip install -r requirements.txt` trong `.venv` đã activate |
 | ASR tải model rất lâu lần đầu | Bình thường (~500MB); chạy lại sẽ dùng cache |
-| Báo lỗi thiếu API key | Kiểm tra `.env` đã copy từ `.env.example` và điền key đúng |
+| Báo `Chưa có API key/gateway local` | Cài `agy-byom`/Ollama/LM Studio, hoặc copy `.env.example` thành `.env` và điền key; hoặc chạy `--dry-run` |
 | Cổng 8765 bị chiếm | `python web.py --port 8766` |
 | PDF không được tạo | Cài Chrome/Edge (Windows thường đã có Edge); phần còn lại vẫn hoạt động |
 

@@ -32,11 +32,9 @@ echo "=== Tạo .venv + cài requirements.txt ==="
 .venv/bin/python -m pip install -U pip
 .venv/bin/python -m pip install -r requirements.txt
 
-echo "=== Tạo .env từ .env.example (nếu chưa có) ==="
-if [ ! -f .env ]; then
-  cp .env.example .env
-  echo ".env đã được tạo. Hãy điền GEMINI_API_KEY nếu muốn dùng Gemini trực tiếp."
-fi
+echo "=== Kiểm tra nguồn AI có sẵn (không cần điền key) ==="
+.venv/bin/python -c "import analyze; c=analyze.resolve_ai_config(); print('AI:', ('tu do thay ' + str(c.get('base_url'))) if c.get('enabled') else c.get('reason'))"
+echo "Nếu chưa thấy AI, copy .env.example thành .env và điền key (xem INSTALL_WITH_AI.md)." 
 
 echo ""
 echo "OK! Chạy:  .venv/bin/python web.py   rồi mở http://127.0.0.1:8765/"
