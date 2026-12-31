@@ -465,14 +465,57 @@ def _batch_view(b: dict) -> dict:
         "zip_url": None,
         "excel_url": f"/api/batch/{b['id']}/excel" if b.get("excel_path") else None,
         "error": b.get("error"),
+        "workers": b.get("workers"),
+        "workers_mode": b.get("workers_mode", "manual"),
     }
+
+
+WORKERS_MIN, WORKERS_MAX = 1, 8
+
+
+def _machine_workers_cap() -> tuple[int, int, float]:
+    """Ngưỡng số luồng tối ưu theo phần cứng máy. Trả (cap, số nhân logic, RAM GB)."""
+    try:
+        logical = os.cpu_count() or 4
+    except Exception:  # noqa: BLE001
+        logical = 4
+    # Mỗi tiến trình analyze.py ngốn ~1 nhân CPU khi OCR/whisper; chừa nhân cho HĐH + UI.
+    cpu_cap = max(1, min(WORKERS_MAX, logical // 2))
+    ram_gb = 0.0
+    try:
+        import psutil  # type: ignore
+        ram_gb = psutil.virtual_memory().total / (1024 ** 3)
+    except Exception:  # noqa: BLE001
+        try:
+            ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1024 ** 3)
+        except Exception:  # noqa: BLE001
+            ram_gb = 0.0
+    if ram_gb <= 0:
+        ram_cap = 4
+    elif ram_gb <= 8.5:
+        ram_cap = 4      # ~280 MB/tiến trình, 4 luồng ~1.1 GB + gap
+    elif ram_gb <= 16.5:
+        ram_cap = 6
+    else:
+        ram_cap = 8
+    return max(1, min(cpu_cap, ram_cap)), logical, round(ram_gb, 1)
+
+
+def suggest_workers(n_links: int) -> int:
+    """1 link -> 1 luồng. Nhiều link -> tăng dần tới ngưỡng tối ưu của máy (tối đa 8)."""
+    n = max(0, int(n_links or 0))
+    if n <= 1:
+        return 1
+    cap, _logical, _ram = _machine_workers_cap()
+    return max(1, min(n, cap))
 
 
 def _batch_worker(b: dict, ctx: dict, model: str, frames: str, dry: bool) -> None:
     try:
         # Chạy song song: mỗi video là 1 tiến trình analyze.py riêng biệt.
         workers = max(1, min(8, int(b.get("workers") or 1)))
-        b["log"].append(f"⚙️ Chạy {workers} luồng song song ({len(b['items'])} link).")
+        mode = "tự động" if b.get("workers_mode") == "auto" else "thủ công"
+        b["log"].append(f"⚙️ Chạy {workers} luồng song song ({len(b['items'])} link, {mode}).")
         with BATCH_LOCK:
             _save_batch(b)
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -518,6 +561,17 @@ def _batch_worker(b: dict, ctx: dict, model: str, frames: str, dry: bool) -> Non
     finally:
         b["elapsed"] = round(time.time() - b["t0"], 1)
         _save_batch(b)
+
+
+@app.route("/api/workers")
+def api_workers():
+    """Ngưỡng luồng tự động của máy này để giao diện hiển thị gợi ý."""
+    cap, logical, ram_gb = _machine_workers_cap()
+    return jsonify({
+        "cap": cap, "cpu_logical": logical, "ram_gb": ram_gb,
+        "examples": {"1": suggest_workers(1), "3": suggest_workers(3),
+                      "10": suggest_workers(10), "100": suggest_workers(100)},
+    })
 
 
 @app.route("/api/batch/inspect", methods=["POST"])
@@ -653,10 +707,17 @@ def api_batch():
         frames = "24"
     dry = request.form.get("dry_run") in ("1", "true", "on", "yes")
     want_excel = request.form.get("excel", "1") not in ("0", "false", "off", "no")
-    try:
-        workers = max(1, min(8, int(request.form.get("workers") or 1)))
-    except ValueError:
-        workers = 1
+    raw_workers = (request.form.get("workers") or "auto").strip().lower()
+    if raw_workers in ("", "auto", "0"):
+        workers = suggest_workers(len(rows))
+        workers_mode = "auto"
+    else:
+        try:
+            workers = max(WORKERS_MIN, min(WORKERS_MAX, int(raw_workers)))
+            workers_mode = "manual"
+        except ValueError:
+            workers = suggest_workers(len(rows))
+            workers_mode = "auto"
 
     bid = new_job_id()
     items = [
@@ -671,13 +732,13 @@ def api_batch():
         "log": [f"Đã đọc {len(items)} link từ {src_desc}"],
         "t0": time.time(), "elapsed": None, "zip_path": None, "error": None,
         "report_files": [], "cancel": False, "want_excel": want_excel,
-        "workers": workers,
+        "workers": workers, "workers_mode": workers_mode,
     }
     with LOCK:
         BATCHES[bid] = b
     _save_batch(b)
     threading.Thread(target=_batch_worker, args=(b, ctx, model, frames, dry), daemon=True).start()
-    return jsonify({"batch_id": bid, "total": len(items), "workers": workers})
+    return jsonify({"batch_id": bid, "total": len(items), "workers": workers, "workers_mode": workers_mode})
 
 
 @app.route("/api/batch/<bid>")

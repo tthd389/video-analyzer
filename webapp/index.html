@@ -290,15 +290,17 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
   <div class="row" style="margin-top:-6px">
     <label class="mut small" for="b_workers">⚙️ Số luồng chạy song song</label>
     <select id="b_workers" style="width:auto;background:#10141d;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 11px;font:inherit;font-size:14px">
+      <option value="auto" selected>⚙️ Tự động (theo số link &amp; máy) — khuyến nghị</option>
       <option value="1">1 — tuần tự (chậm nhất)</option>
-      <option value="2" selected>2 — an toàn</option>
+      <option value="2">2</option>
       <option value="3">3</option>
-      <option value="4">4 — khuyến nghị</option>
-      <option value="6">6 — nhanh hơn</option>
+      <option value="4">4</option>
+      <option value="6">6</option>
       <option value="8">8 — tối đa (dễ nghẽn AI)</option>
     </select>
     <span class="mut small">Mỗi video là 1 tiến trình riêng biệt.</span>
   </div>
+  <div class="mut small" id="bWorkersHint" style="margin-top:-4px;margin-bottom:6px"></div>
   <div id="batchErr" class="err hidden"></div>
   <div id="batchCard" class="hidden" style="margin-top:16px">
     <div class="bar"><i id="bBar"></i></div>
@@ -831,6 +833,7 @@ function fillColumns(info, sheetIdx){
   $("#bPickInfo").textContent = `
     Sheet “${sh.name}” · ${sh.rows} dòng · dòng tiêu đề: ${sh.header_row + 1} · cột đang chọn: ${sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : ""}`;
   $("#bPreview").classList.add("hidden");
+  updatePlannedHint();
 }
 
 function renderColCards(sh){
@@ -851,6 +854,7 @@ function updatePickInfo(sh){
   if (!c) return;
   $("#bPickInfo").textContent = `Sheet “${sh.name}” · ${sh.rows} dòng · dòng tiêu đề: ${sh.header_row + 1} · cột đang chọn: ${c.label} (${c.letter}) — ${c.links} link`;
   $("#bPreview").classList.add("hidden");
+  updatePlannedHint();
 }
 
 $("#b_sheetSel").addEventListener("change", () => { if (wbInfo) fillColumns(wbInfo, $("#b_sheetSel").value); });
@@ -905,6 +909,7 @@ $("#btnPreview").onclick = async () => {
     const lines = d.links || [];
     $("#bPreview").textContent = `Sheet “${d.sheet}” · cột ${d.column} (${d.letter}) — ${d.count} link:\n` +
       (lines.length ? lines.map((u,i)=>`${i+1}. ${u}`).join("\n") : "(cột này không có link)");
+    updatePlannedHint(d.count);
   }catch(e){
     $("#bPreview").textContent = "❌ " + (e.message || String(e));
   }
@@ -912,6 +917,54 @@ $("#btnPreview").onclick = async () => {
 
 /* ---------- phân tích hàng loạt ---------- */
 let batchId = null, batchTimer = null, batchStart = 0;
+let wCap = 4, wCpu = 8, wRam = 8;
+
+function suggestWorkers(n){
+  n = Math.max(0, Number(n) || 0);
+  if (n <= 1) return 1;
+  return Math.max(1, Math.min(n, wCap || 4));
+}
+function updateWorkersHint(planned){
+  const box = $("#bWorkersHint"); if (!box) return;
+  const sel = $("#b_workers"); const v = sel ? sel.value : "auto";
+  const autoLine = `Tự động trên máy này (${wCpu} nhân logic · ${wRam} GB RAM): 1 link → 1 luồng · 10 link → ${suggestWorkers(10)} luồng · 100 link → ${suggestWorkers(100)} luồng.`;
+  if (planned){
+    box.textContent = `Đang chạy ${planned.workers} luồng (${planned.mode === "auto" ? "tự động" : "chọn thủ công"}) cho ${planned.total} link.`;
+    return;
+  }
+  if (v !== "auto"){
+    box.textContent = `Đang chọn thủ công ${v} luồng. ` + autoLine;
+  } else {
+    box.textContent = autoLine;
+  }
+}
+async function loadWorkerCaps(){
+  try{
+    const r = await fetch("/api/workers"); const d = await r.json();
+    if (d.cap){ wCap = d.cap; wCpu = d.cpu_logical || wCpu; wRam = d.ram_gb || wRam; }
+  }catch(e){}
+  updateWorkersHint();
+}
+function countPastedLinks(){
+  const ta = $("#b_links"); if (!ta) return 0;
+  const seen = new Set();
+  ta.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(u => seen.add(u));
+  return seen.size;
+}
+function updatePlannedHint(plannedCount){
+  const box = $("#bWorkersHint"); if (!box) return;
+  const sel = $("#b_workers");
+  const n = (typeof plannedCount === "number") ? plannedCount : countPastedLinks();
+  if (sel && sel.value === "auto" && n >= 1){
+    const w = suggestWorkers(n);
+    const note = `Sẽ chạy ${w} luồng cho ${n} link (tự động). ` + (n === 1 ? "1 link → 1 luồng." : `Máy ${wCpu} nhân logic · ${wRam} GB RAM.`);
+    box.textContent = note;
+  } else {
+    updateWorkersHint();
+  }
+}
+$("#b_workers").addEventListener("change", updatePlannedHint);
+$("#b_links").addEventListener("input", updatePlannedHint);
 
 function batchContext(fd){
   ["goal","audience","product","platform","model","frames"].forEach(id => {
@@ -920,7 +973,7 @@ function batchContext(fd){
   });
   if ($("#f_dry").checked) fd.append("dry_run", "1");
   fd.append("excel", $("#b_excel").checked ? "1" : "0");
-  fd.append("workers", ($("#b_workers") && $("#b_workers").value) || "1");
+  fd.append("workers", ($("#b_workers") && $("#b_workers").value) || "auto");
 }
 
 function renderBatch(b){
@@ -930,7 +983,7 @@ function renderBatch(b){
   $("#bStep").textContent = b.status === "done"
     ? `Hoàn thành: ${done} thành công · ${errs} lỗi / ${total} link`
     : (b.status === "error" ? `Đã dừng: ${done} xong · ${errs} lỗi / ${total}` :
-       `Đang xử lý song song: ${done + errs}/${total} (${done} xong · ${errs} lỗi)`);
+       `Đang xử lý song song ${b.workers ? b.workers + " luồng" : ""} (${done + errs}/${total}: ${done} xong · ${errs} lỗi)`);
   const cb = $("#btnBatchCancel");
   if (cb){ if (b.status === "running") cb.classList.remove("hidden"); else cb.classList.add("hidden"); }
   $("#bTime").textContent = b.elapsed != null ? Math.round(b.elapsed) + "s" : Math.round((Date.now()-batchStart)/1000) + "s";
@@ -1019,6 +1072,7 @@ $("#btnBatch").onclick = async () => {
     const d = await r.json().catch(()=>({}));
     if (!r.ok) throw new Error(d.error || "Không bắt đầu được đợt phân tích.");
     batchId = d.batch_id; batchStart = Date.now();
+    updateWorkersHint({workers: d.workers, mode: d.workers_mode, total: d.total});
     stopBatchPoll(); batchTimer = setInterval(pollBatch, 1500); pollBatch();
   }catch(e){
     $("#batchErr").textContent = "❌ " + (e.message || String(e));
@@ -1032,7 +1086,7 @@ $("#btnBatchCancel").onclick = async () => {
   try{ await fetch(`/api/batch/${batchId}/cancel`, {method:"POST"}); }catch(e){}
 };
 
-loadConfig(); loadHistory();
+loadConfig(); loadHistory(); loadWorkerCaps();
 </script>
 </body>
 </html>
