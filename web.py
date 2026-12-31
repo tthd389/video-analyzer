@@ -11,6 +11,7 @@ về giao diện theo kiểu polling.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import re
@@ -51,6 +52,7 @@ app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024 * 1024  # 4 GB
 JOBS: dict[str, dict] = {}
 BATCHES: dict[str, dict] = {}
 LOCK = threading.Lock()
+BATCH_LOCK = threading.Lock()
 BATCHES_DIR = OUTPUTS / "_batches"
 SESSIONS_DIR = BATCHES_DIR / "_sessions"
 
@@ -166,6 +168,37 @@ def build_result(jid: str) -> dict | None:
 # ---------------------------------------------------------------------------
 # Chạy analyze.py trong tiến trình con + theo dõi log
 # ---------------------------------------------------------------------------
+
+def _run_analyze_cmd(jid: str, cmd: list[str], cancel_fn=None, on_line=None) -> tuple[int, list[str]]:
+    """Chạy analyze.py trong tiến trình con, gom log. Dùng chung cho chạy lẻ và hàng loạt."""
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    proc = subprocess.Popen(
+        cmd, cwd=str(BASE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", bufsize=1, env=env,
+    )
+    job = {"id": jid, "status": "running", "log": [], "t0": time.time(),
+           "meta": {}, "result": None, "proc": proc, "cancel": False, "error": None}
+    with LOCK:
+        JOBS[jid] = job
+    lines: list[str] = []
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        line = line.rstrip("\r\n")
+        if line:
+            lines.append(line)
+            job["log"].append(line)
+            if on_line:
+                on_line(line)
+    rc = proc.wait()
+    with LOCK:
+        if JOBS.get(jid) is job:
+            JOBS.pop(jid, None)
+    if cancel_fn and cancel_fn():
+        return rc, lines
+    return rc, lines
+
 
 def _worker(job: dict, cmd: list[str]) -> None:
     env = os.environ.copy()
@@ -364,17 +397,14 @@ def _run_one_batch_item(item: dict, b: dict, ctx: dict, model: str, frames: str,
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
         log_lines: list[str] = []
-        proc = subprocess.Popen(
-            cmd, cwd=str(BASE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", bufsize=1, env=env,
-        )
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            line = line.rstrip("\r\n")
-            if line:
-                log_lines.append(line)
-                item["log_tail"] = log_lines[-12:]
-        rc = proc.wait()
+        def _log(line: str) -> None:
+            log_lines.append(line)
+            item["log_tail"] = log_lines[-12:]
+        rc, log_lines = _run_analyze_cmd(jid, cmd, cancel_fn=lambda: bool(b.get("cancel")), on_line=_log)
+        if b.get("cancel"):
+            item["status"] = "error"
+            item["error"] = "Đã huỷ bởi người dùng"
+            return
         res = build_result(jid)
         if rc != 0 or not res:
             tail = " | ".join(x for x in log_lines[-4:] if x.strip())
@@ -405,13 +435,20 @@ def _run_one_batch_item(item: dict, b: dict, ctx: dict, model: str, frames: str,
         _save_batch(b)
 
 
+_SAVE_LOCK = threading.Lock()
+
+
 def _save_batch(b: dict) -> None:
+    """Ghi batch.json an toàn khi nhiều luồng chạy song song (dùng lock + ghi file tạm rồi thay)."""
     try:
         d = BATCHES_DIR / b["id"]
         d.mkdir(parents=True, exist_ok=True)
-        state = {k: v for k, v in b.items() if k != "report_files"}
-        (d / "batch.json").write_text(
-            json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        with _SAVE_LOCK:
+            state = {k: v for k, v in b.items() if k != "report_files"}
+            data = json.dumps(state, ensure_ascii=False, indent=2)
+            tmp = d / "batch.json.tmp"
+            tmp.write_text(data, encoding="utf-8")
+            os.replace(tmp, d / "batch.json")
     except Exception:
         pass
 
@@ -433,13 +470,34 @@ def _batch_view(b: dict) -> dict:
 
 def _batch_worker(b: dict, ctx: dict, model: str, frames: str, dry: bool) -> None:
     try:
-        for item in b["items"]:
-            if b.get("cancel"):
-                item["status"] = "error"
-                item["error"] = "Đã huỷ bởi người dùng"
-                continue
-            b["log"].append(f"[{item['index']}/{len(b['items'])}] {item['url']}")
-            _run_one_batch_item(item, b, ctx, model, frames, dry)
+        # Chạy song song: mỗi video là 1 tiến trình analyze.py riêng biệt.
+        workers = max(1, min(8, int(b.get("workers") or 1)))
+        b["log"].append(f"⚙️ Chạy {workers} luồng song song ({len(b['items'])} link).")
+        with BATCH_LOCK:
+            _save_batch(b)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = []
+            for item in b["items"]:
+                if b.get("cancel"):
+                    item["status"] = "error"
+                    item["error"] = "Đã huỷ bởi người dùng"
+                    with BATCH_LOCK:
+                        _save_batch(b)
+                    continue
+                b["log"].append(f"[{item['index']}/{len(b['items'])}] {item['url']}")
+                futures.append(pool.submit(_run_one_batch_item, item, b, ctx, model, frames, dry))
+            for fut in concurrent.futures.as_completed(futures):
+                try:
+                    fut.result()
+                except Exception as e:  # noqa: BLE001
+                    b["log"].append("❌ Lỗi luồng: " + f"{type(e).__name__}: {str(e)[:180]}")
+
+        if b.get("cancel"):
+            b["status"] = "error"
+            b["error"] = "Đã huỷ bởi người dùng"
+            b["log"].append("⏹ Đã huỷ đợt phân tích.")
+            return
+
         b["excel_path"] = None
         try:
             if b.get("want_excel", True):
@@ -595,6 +653,10 @@ def api_batch():
         frames = "24"
     dry = request.form.get("dry_run") in ("1", "true", "on", "yes")
     want_excel = request.form.get("excel", "1") not in ("0", "false", "off", "no")
+    try:
+        workers = max(1, min(8, int(request.form.get("workers") or 1)))
+    except ValueError:
+        workers = 1
 
     bid = new_job_id()
     items = [
@@ -609,12 +671,13 @@ def api_batch():
         "log": [f"Đã đọc {len(items)} link từ {src_desc}"],
         "t0": time.time(), "elapsed": None, "zip_path": None, "error": None,
         "report_files": [], "cancel": False, "want_excel": want_excel,
+        "workers": workers,
     }
     with LOCK:
         BATCHES[bid] = b
     _save_batch(b)
     threading.Thread(target=_batch_worker, args=(b, ctx, model, frames, dry), daemon=True).start()
-    return jsonify({"batch_id": bid, "total": len(items)})
+    return jsonify({"batch_id": bid, "total": len(items), "workers": workers})
 
 
 @app.route("/api/batch/<bid>")
@@ -670,6 +733,29 @@ def api_job(jid: str):
         return jsonify({"id": jid, "status": "done", "log": [], "elapsed": 0,
                         "result": res, "error": None})
     return jsonify({"error": "Không tìm thấy phân tích này."}), 404
+
+
+@app.route("/api/batch/<bid>/cancel", methods=["POST"])
+def api_batch_cancel(bid: str):
+    """Huỷ toàn bộ đợt hàng loạt: dừng các tiến trình analyze.py đang chạy."""
+    if not JOB_ID_RE.match(bid):
+        return jsonify({"error": "id không hợp lệ"}), 400
+    b = BATCHES.get(bid)
+    if b is None or b["status"] != "running":
+        return jsonify({"ok": False, "error": "Đợt này không còn chạy."}), 400
+    b["cancel"] = True
+    stopped = 0
+    for it in b["items"]:
+        jid = it.get("job_id")
+        job = JOBS.get(jid) if jid else None
+        if job and job.get("proc") is not None and job["status"] == "running":
+            try:
+                job["proc"].terminate()
+                stopped += 1
+            except Exception:
+                pass
+    b["log"].append(f"⏹ Đang huỷ đợt… đã dừng {stopped} tiến trình.")
+    return jsonify({"ok": True, "stopped": stopped})
 
 
 @app.route("/api/jobs/<jid>/cancel", methods=["POST"])

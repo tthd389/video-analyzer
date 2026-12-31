@@ -287,12 +287,25 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
     <label class="check"><input type="checkbox" id="b_excel" checked> 📊 Kèm Excel Research Video</label>
     <span class="mut small" id="bHint">Dùng chung bối cảnh sản xuất ở bước 2 (tối đa 100 link / đợt).</span>
   </div>
+  <div class="row" style="margin-top:-6px">
+    <label class="mut small" for="b_workers">⚙️ Số luồng chạy song song</label>
+    <select id="b_workers" style="width:auto;background:#10141d;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 11px;font:inherit;font-size:14px">
+      <option value="1">1 — tuần tự (chậm nhất)</option>
+      <option value="2" selected>2 — an toàn</option>
+      <option value="3">3</option>
+      <option value="4">4 — khuyến nghị</option>
+      <option value="6">6 — nhanh hơn</option>
+      <option value="8">8 — tối đa (dễ nghẽn AI)</option>
+    </select>
+    <span class="mut small">Mỗi video là 1 tiến trình riêng biệt.</span>
+  </div>
   <div id="batchErr" class="err hidden"></div>
   <div id="batchCard" class="hidden" style="margin-top:16px">
     <div class="bar"><i id="bBar"></i></div>
     <div class="statusline"><span id="bStep">Đang chuẩn bị…</span> · <span id="bTime">0s</span></div>
     <div class="dl">
       <a id="bExcel" class="btn ghost small hidden" href="#" download>📊 Tải báo cáo Excel</a>
+      <button id="btnBatchCancel" class="btn ghost small hidden" type="button">⏹ Huỷ đợt</button>
       <span class="mut small" id="bSummary"></span>
     </div>
     <div id="bList" class="hist" style="margin-top:12px"></div>
@@ -907,6 +920,7 @@ function batchContext(fd){
   });
   if ($("#f_dry").checked) fd.append("dry_run", "1");
   fd.append("excel", $("#b_excel").checked ? "1" : "0");
+  fd.append("workers", ($("#b_workers") && $("#b_workers").value) || "1");
 }
 
 function renderBatch(b){
@@ -915,7 +929,10 @@ function renderBatch(b){
   $("#bBar").style.width = pct + "%";
   $("#bStep").textContent = b.status === "done"
     ? `Hoàn thành: ${done} thành công · ${errs} lỗi / ${total} link`
-    : `Đang xử lý: ${done + errs}/${total} (${done} xong · ${errs} lỗi)`;
+    : (b.status === "error" ? `Đã dừng: ${done} xong · ${errs} lỗi / ${total}` :
+       `Đang xử lý song song: ${done + errs}/${total} (${done} xong · ${errs} lỗi)`);
+  const cb = $("#btnBatchCancel");
+  if (cb){ if (b.status === "running") cb.classList.remove("hidden"); else cb.classList.add("hidden"); }
   $("#bTime").textContent = b.elapsed != null ? Math.round(b.elapsed) + "s" : Math.round((Date.now()-batchStart)/1000) + "s";
   $("#bSummary").textContent = `Tổng token: ${(b.items||[]).reduce((s,i)=>s+(i.tokens||0),0).toLocaleString("vi-VN")} · ${done} báo cáo .txt · ${errs} lỗi`;
   const bx = $("#bExcel");
@@ -960,6 +977,7 @@ async function pollBatch(){
     if (b.status === "done" || b.status === "error"){
       stopBatchPoll();
       $("#btnBatch").disabled = false;
+      const cb = $("#btnBatchCancel"); if (cb) cb.classList.add("hidden");
       if (b.status === "error"){ $("#batchErr").textContent = "❌ " + (b.error || "Phân tích hàng loạt thất bại."); $("#batchErr").classList.remove("hidden"); }
       loadHistory();
     }
@@ -992,6 +1010,7 @@ $("#btnBatch").onclick = async () => {
   $("#batchCard").classList.remove("hidden");
   $("#bExcel").classList.add("hidden");
   $("#bList").innerHTML = ""; $("#bBar").style.width = "0%";
+  const bcb = $("#btnBatchCancel"); if (bcb) bcb.classList.remove("hidden");
   $("#bStep").textContent = "Đang đọc danh sách link…"; $("#bSummary").textContent = "";
   $("#btnBatch").disabled = true;
   $("#batchCard").scrollIntoView({behavior:"smooth"});
@@ -1006,6 +1025,11 @@ $("#btnBatch").onclick = async () => {
     $("#batchErr").classList.remove("hidden");
     $("#btnBatch").disabled = false;
   }
+};
+
+$("#btnBatchCancel").onclick = async () => {
+  if (!batchId) return;
+  try{ await fetch(`/api/batch/${batchId}/cancel`, {method:"POST"}); }catch(e){}
 };
 
 loadConfig(); loadHistory();
