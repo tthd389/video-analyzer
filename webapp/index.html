@@ -136,6 +136,17 @@ footer{color:var(--mut);font-size:12.5px;margin-top:26px;text-align:center}
 .batch-item .u{word-break:break-all;font-weight:600}
 .batch-item .d{color:var(--mut);font-size:12.5px}
 .batch-item .d.bad{color:#fca5a5}
+
+.batch-ctrl{display:flex;flex-direction:column;gap:9px;margin-top:14px;
+  background:#10141d;border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+.batch-ctrl .top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.batch-ctrl .top .lbl{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.batch-ctrl select#b_workers{width:auto;min-width:280px;max-width:100%;background:#151a24;
+  border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 11px;font:inherit;font-size:14px}
+.batch-ctrl .top .tip{font-size:12px;color:var(--mut)}
+.batch-ctrl #bWorkersHint{font-size:12.5px;color:#c7d2fe;line-height:1.5}
+.batch-ctrl .go{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:9px;border-top:1px solid var(--line)}
+@media(max-width:640px){.batch-ctrl select#b_workers{min-width:0;width:100%}}
 textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;font-size:13px}
 .dropfile{border:1.5px dashed #39415a;border-radius:9px;background:#0c1017;padding:10px 12px;
   cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:42px;justify-content:center}
@@ -282,25 +293,27 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
   <div class="field" style="margin-top:14px"><label>✍️ Hoặc dán trực tiếp danh sách link (mỗi dòng 1 link)</label>
     <textarea id="b_links" placeholder="https://www.tiktok.com/@.../video/123&#10;https://www.tiktok.com/@.../video/456"></textarea>
   </div>
-  <div class="row">
-    <button id="btnBatch" class="btn">🚀 Phân tích hàng loạt</button>
-    <label class="check"><input type="checkbox" id="b_excel" checked> 📊 Kèm Excel Research Video</label>
-    <span class="mut small" id="bHint">Dùng chung bối cảnh sản xuất ở bước 2 (tối đa 100 link / đợt).</span>
+  <div class="batch-ctrl">
+    <div class="top">
+      <label class="lbl" for="b_workers">⚙️ Số luồng song song</label>
+      <select id="b_workers">
+        <option value="auto" selected>⚙️ Tự động (theo số link &amp; máy) — khuyến nghị</option>
+        <option value="1">1 — tuần tự (chậm nhất)</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="6">6</option>
+        <option value="8">8 — tối đa (dễ nghẽn AI)</option>
+      </select>
+      <span class="tip">Mỗi video là 1 tiến trình riêng biệt.</span>
+    </div>
+    <div class="mut small" id="bWorkersHint"></div>
+    <div class="go">
+      <button id="btnBatch" class="btn">🚀 Phân tích hàng loạt</button>
+      <label class="check"><input type="checkbox" id="b_excel" checked> 📊 Kèm Excel Research Video</label>
+      <span class="mut small" id="bHint">Dùng chung bối cảnh sản xuất ở bước 2 (tối đa 100 link / đợt).</span>
+    </div>
   </div>
-  <div class="row" style="margin-top:-6px">
-    <label class="mut small" for="b_workers">⚙️ Số luồng chạy song song</label>
-    <select id="b_workers" style="width:auto;background:#10141d;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 11px;font:inherit;font-size:14px">
-      <option value="auto" selected>⚙️ Tự động (theo số link &amp; máy) — khuyến nghị</option>
-      <option value="1">1 — tuần tự (chậm nhất)</option>
-      <option value="2">2</option>
-      <option value="3">3</option>
-      <option value="4">4</option>
-      <option value="6">6</option>
-      <option value="8">8 — tối đa (dễ nghẽn AI)</option>
-    </select>
-    <span class="mut small">Mỗi video là 1 tiến trình riêng biệt.</span>
-  </div>
-  <div class="mut small" id="bWorkersHint" style="margin-top:-4px;margin-bottom:6px"></div>
   <div id="batchErr" class="err hidden"></div>
   <div id="batchCard" class="hidden" style="margin-top:16px">
     <div class="bar"><i id="bBar"></i></div>
