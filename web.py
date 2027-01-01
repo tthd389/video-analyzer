@@ -94,7 +94,7 @@ def _read_meta(out_dir: Path) -> dict:
 
 
 def _prepare_uploaded_job(url: str, ctx: dict, model: str, frames: str, dry: bool) -> tuple[str, Path, dict]:
-    """Tải TikTok (link công khai), tạo thư mục job + job.json. Dùng chung cho 1 link & batch."""
+    """Tải video công khai từ link (TikTok/Facebook), tạo thư mục job + job.json. Dùng chung cho 1 link & batch."""
     jid = new_job_id()
     up_dir = UPLOADS / jid
     out_dir = OUTPUTS / jid
@@ -102,24 +102,29 @@ def _prepare_uploaded_job(url: str, ctx: dict, model: str, frames: str, dry: boo
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
         tiktok_download.validate_url(url)
-        vpath, tinfo = tiktok_download.download_tiktok(url, up_dir)
+        vpath, tinfo = tiktok_download.download_link(url, up_dir)
     except tiktok_download.TikTokError:
         raise
     except Exception as e:  # noqa: BLE001
-        raise tiktok_download.TikTokError(f"Tải TikTok thất bại ({type(e).__name__}): {str(e)[:180]}")
+        raise tiktok_download.TikTokError(f"Tải video từ link thất bại ({type(e).__name__}): {str(e)[:180]}")
+    plat = tinfo.get("platform") or tiktok_download.platform_of(url) or "tiktok"
     fname = vpath.name
     meta = {
         "id": jid, "file_name": fname,
         "size_mb": round(vpath.stat().st_size / (1024 * 1024), 2),
         "context": ctx, "model": model, "frames": int(frames), "dry_run": dry,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "source": "tiktok", "source_url": url,
+        "source": plat, "source_url": url,
         "limited": bool(tinfo.get("limited")), "note": tinfo.get("note") or "",
-        "tiktok": {k: tinfo.get(k) for k in (
+        "link_info": {k: tinfo.get(k) for k in (
             "id", "title", "desc", "author", "uploader", "duration",
             "view_count", "like_count", "stats", "resolution",
         ) if tinfo.get(k)},
     }
+    # Tương thích ngược với các chỗ còn đọc khóa "tiktok".
+    meta["tiktok"] = dict(meta["link_info"])
+    if plat == "facebook":
+        meta["facebook"] = dict(meta["link_info"])
     _write_meta(out_dir, meta)
     return jid, vpath, meta
 
@@ -282,7 +287,7 @@ def api_analyze():
     url = (request.form.get("url") or "").strip()
     f = None if url else request.files.get("video")
     if not url and (f is None or not f.filename):
-        return jsonify({"error": "Chưa có file video hoặc link TikTok."}), 400
+        return jsonify({"error": "Chưa có file video hoặc link TikTok / Facebook."}), 400
 
     ext = "" if url else os.path.splitext(f.filename)[1].lower()
     if not url and ext not in VIDEO_EXT:
@@ -363,7 +368,7 @@ def api_analyze():
 
 
 def _run_one_batch_item(item: dict, b: dict, ctx: dict, model: str, frames: str, dry: bool) -> None:
-    """Chạy 1 link: tải TikTok -> analyze.py -> report.txt. Ghi kết quả vào item."""
+    """Chạy 1 link: tải video (TikTok/Facebook) -> analyze.py -> report.txt. Ghi kết quả vào item."""
     url = item["url"]
     item["status"] = "running"
     _save_batch(b)
@@ -690,7 +695,7 @@ def api_batch():
     if not rows:
         msg = "Không tìm thấy link nào trong cột / danh sách đã chọn."
         if chosen:
-            msg = f"Cột “{chosen['column']}” ({chosen['column_letter']}) trong sheet “{chosen['sheet']}” không có link TikTok nào."
+            msg = f"Cột “{chosen['column']}” ({chosen['column_letter']}) trong sheet “{chosen['sheet']}” không có link TikTok / Facebook nào."
         return jsonify({"error": msg}), 400
     if len(rows) > 100:
         return jsonify({"error": f"Danh sách có {len(rows)} link; giới hạn 100 link mỗi đợt để tránh quá tải."}), 400

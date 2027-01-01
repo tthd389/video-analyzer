@@ -1626,7 +1626,7 @@ def main() -> int:
         description="Phân tích video theo khung Research Video: sản phẩm, bối cảnh, nhóm content, hook, nội dung, cách thể hiện, điểm thu hút, chốt đơn, nhận định + Key Win / gợi ý hook / đề xuất áp dụng.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("video", help="Đường dẫn tới file video (hoặc link TikTok công khai)")
+    ap.add_argument("video", help="Đường dẫn tới file video (hoặc link TikTok / Facebook công khai)")
     ap.add_argument("--out", default=None, help="Thư mục xuất kết quả (mặc định: outputs/<tên video>)")
     ap.add_argument("--goal", default="", help="Mục tiêu video (VD: tăng conversion, giữ chân, nhận diện thương hiệu)")
     ap.add_argument("--audience", default="", help="Đối tượng mục tiêu")
@@ -1644,13 +1644,16 @@ def main() -> int:
     raw_arg = (args.video or "").strip()
     if raw_arg.lower().startswith(("http://", "https://")):
         import tiktok_download
-        dl_dir = ROOT / "uploads" / "cli-tiktok"
-        print(f"🔗 Tải video từ TikTok: {raw_arg}", flush=True)
+        dl_dir = ROOT / "uploads" / "cli-link"
+        plat = tiktok_download.platform_of(raw_arg) or "tiktok"
+        plat_label = "Facebook" if plat == "facebook" else "TikTok"
+        print(f"🔗 Tải video từ {plat_label}: {raw_arg}", flush=True)
         try:
-            video, tiktok_info = tiktok_download.download_tiktok(raw_arg, dl_dir)
+            video, tiktok_info = tiktok_download.download_link(raw_arg, dl_dir)
         except tiktok_download.TikTokError as e:
             print(f"❌ {e}", file=sys.stderr)
             return 2
+        tiktok_info.setdefault("platform", plat)
         print(f"   Đã tải: {video.name} ({video.stat().st_size / (1024 * 1024):.1f} MB)"
               + ("  [giới hạn: ảnh bìa + giọng gốc + phụ đề ASR]" if tiktok_info.get("limited") else ""), flush=True)
     else:
@@ -1722,7 +1725,7 @@ def main() -> int:
     }
     if tiktok_info:
         report["source"] = {
-            "type": "tiktok", "url": tiktok_info.get("source_url"),
+            "type": tiktok_info.get("platform") or "tiktok", "url": tiktok_info.get("source_url"),
             "limited": bool(tiktok_info.get("limited")), "note": tiktok_info.get("note") or "",
             "info": {k: tiktok_info.get(k) for k in (
                 "id", "title", "desc", "author", "uploader", "duration",

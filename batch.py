@@ -2,7 +2,7 @@
 
 - Đọc public Google Sheet qua endpoint CSV công khai (không cần đăng nhập, không
   vượt quyền riêng tư). Sheet riêng -> báo người dùng chia sẻ công khai hoặc dán link.
-- Tách link TikTok từ mọi ô (hỗ trợ danh sách dán thẳng, CSV, tab, nhiều cột).
+- Tách link TikTok / Facebook công khai từ mọi ô (hỗ trợ danh sách dán thẳng, CSV, tab, nhiều cột).
 - Xuất mỗi báo cáo thành 1 file .txt.
 """
 

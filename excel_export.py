@@ -54,7 +54,7 @@ GROUP_HEADERS = [
 # (cột, tiêu đề dòng 4, gợi ý dòng 5, độ rộng)
 COLUMNS: list[tuple[str, str, str, float]] = [
     ("A", "STT", "", 5.75),
-    ("B", "Link video", "URL video TikTok", 24),
+    ("B", "Link video", "URL video TikTok / Facebook", 24),
     ("C", "Sản phẩm", "Tên sản phẩm xuất hiện trong video", 26),
     ("D", "Bối cảnh video", "Mùa vụ, thời điểm, trend…", 24),
     ("E", "Nhóm chính", "Chọn 1 nhóm", 20.13),
@@ -71,7 +71,7 @@ COLUMNS: list[tuple[str, str, str, float]] = [
     ("P", "Gợi ý hook thay thế", "3 câu hook viết sẵn", 42),
     ("Q", "Đề xuất áp dụng cho sản xuất", "Ý tưởng + cách làm + script mẫu", 48),
     ("R", "Tên KOC", "Lấy sau dấu @ trong link", 18),
-    ("S", "ID video", "Lấy sau /video/ trong link", 22),
+    ("S", "ID video", "TikTok: sau /video/ · Facebook: id trong link", 22),
     ("T", "Trạng thái", "Thành công / Lỗi / Chưa có AI", 14),
     ("U", "Chi tiết lỗi", "Ghi rõ lý do nếu lỗi; trống nếu thành công", 44),
     ("V", "Token", "Tổng token AI đã dùng", 10),
@@ -87,6 +87,8 @@ BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 
 
 def koc_from_url(url: str) -> str:
+    if tiktok_download.platform_of(url or "") == "facebook":
+        return ""
     m = KOC_RE.search(url or "")
     return m.group(1).rstrip(".") if m else ""
 
@@ -410,7 +412,9 @@ def build_rows(batch_items: list[dict], outputs_dir: Path) -> list[dict]:
         tk = {}
         if report and isinstance(report.get("source"), dict):
             tk = report["source"].get("info") or {}
-        if job_meta and isinstance(job_meta.get("tiktok"), dict):
+        if job_meta and isinstance(job_meta.get("link_info"), dict):
+            tk = {**(tk or {}), **job_meta["link_info"]}
+        elif job_meta and isinstance(job_meta.get("tiktok"), dict):
             tk = {**(tk or {}), **job_meta["tiktok"]}
 
         url = it.get("url") or ""

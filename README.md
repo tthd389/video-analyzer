@@ -34,9 +34,10 @@ python web.py --port 8765 --no-browser   # không tự mở trình duyệt
 
 Kéo thả video vào ô giữa màn hình → điền mục tiêu / tệp khách hàng / sản phẩm / nền tảng (hoặc bấm chip gợi ý nhanh) → bấm **Phân tích video**. Theo dõi tiến trình, xem kết quả ngay trên trang (video, bảng Research Video, key win, hook thay thế, đề xuất, timeline khung hình + OCR), tải báo cáo hoặc mở lại lịch sử các lần phân tích trước. Server chỉ nghe trên `127.0.0.1` (nội bộ máy).
 
-**Dán link TikTok:** dán link video công khai (vd `https://www.tiktok.com/@taikhoan/video/7568095963349388565`) vào ô *“hoặc dán link TikTok”* ở bước 1 rồi bấm **Phân tích video** — server tự tải video về rồi chạy phân tích như bình thường.
+**Dán link TikTok / Facebook:** dán link video công khai (vd `https://www.tiktok.com/@taikhoan/video/7568095963349388565`, `https://www.facebook.com/watch?v=...`, `https://www.facebook.com/reel/...`, `https://fb.watch/...`) vào ô *“hoặc dán link TikTok / Facebook”* ở bước 1 rồi bấm **Phân tích video** — server tự tải video về rồi chạy phân tích như bình thường.
 
-- Thứ tự tải: `yt-dlp` → API công khai `TikWM` → (chỉ khi vẫn không có video) dựng video từ ảnh bìa + giọng gốc + phụ đề ASR.
+- TikTok: `yt-dlp` → API công khai `TikWM` → (chỉ khi vẫn không có video) dựng video từ ảnh bìa + giọng gốc + phụ đề ASR.
+- Facebook: `yt-dlp` tải trực tiếp video công khai (không dùng cookie/đăng nhập), hỗ trợ dạng `facebook.com/watch?v=`, `/reel/`, `/videos/`, `fb.watch`. Link cần đăng nhập, nhóm riêng tư hoặc bị chặn vùng sẽ báo lỗi kèm hướng dẫn tải video về máy rồi upload ở bước 1 — tool không vượt đăng nhập hay CAPTCHA.
 - Với link TikTok ẩn luồng video với khách chưa đăng nhập (như video mẫu), `TikWM` vẫn trả **video gốc** (bản HD 1080×1920 hoặc h264 576×1024) nên tool phân tích được khung hình thật mà không cần đăng nhập.
 - Chỉ rơi vào bản dựng **⚠️ Video giới hạn** khi cả yt-dlp lẫn TikWM đều không lấy được video; giao diện và báo cáo ghi rõ để ê biết kết quả hình ảnh chỉ mang tính tham khảo.
 - Link cần đăng nhập / bị chặn vùng: tool báo lỗi kèm hướng dẫn tải thủ công, không vượt CAPTCHA hay đăng nhập.
@@ -48,7 +49,7 @@ Kéo thả video vào ô giữa màn hình → điền mục tiêu / tệp khác
 - Ở khối *“📋 Phân tích hàng loạt”* trên trang, có 3 cách đưa danh sách vào:
   1. **Dán link Google Sheet công khai** (Sheet → Chia sẻ → *“Bất kỳ ai có liên kết đều xem được”*) — tool tải bản xuất XLSX công khai nên đọc được **tất cả sheet** trong file, không cần đăng nhập và không vượt quyền riêng tư.
   2. **Kéo-thả / chọn file** `.xlsx`, `.xls`, `.csv`, `.tsv`, `.txt` (file Excel nhiều sheet, nhiều cột cũng được). File `.xls` (Excel cũ) cần `xlrd` — đã có trong `requirements.txt` (`pip install xlrd`); nếu chưa cài, lưu lại thành `.xlsx` hoặc `.csv`.
-  3. **Dán trực tiếp danh sách link TikTok** vào ô soạn thảo (mỗi dòng 1 link).
+  3. **Dán trực tiếp danh sách link TikTok / Facebook** vào ô soạn thảo (mỗi dòng 1 link, có thể trộn cả hai nền tảng).
 - Sau khi dán link Sheet hoặc chọn file → bấm **“Đọc cấu trúc”** → tool hiện ra:
   - **Dropdown chọn Sheet** (kèm số dòng) — file nhiều sheet thì chọn đúng tab cần lấy.
   - **Dropdown chọn cột chứa link** + các **thẻ cột** (tên cột, chữ cái A/B/C…, số link, vài link mẫu) để bấm chọn nhanh. Tool tự dò dòng tiêu đề trong 10 dòng đầu và tự gợi ý sẵn cột có nhiều link nhất; cột không có tiêu đề vẫn hiện là `Cột A`, `Cột B`… kèm số link.
@@ -82,8 +83,9 @@ pip install -r requirements.txt
 # 2) Chạy với video của bạn (kéo thả file vào dấu ngoặc kép)
 python analyze.py "đường\dẫn\video.mp4"
 
-# Hoặc phân tích thẳng từ link TikTok công khai
+# Hoặc phân tích thẳng từ link TikTok / Facebook công khai
 python analyze.py "https://www.tiktok.com/@taikhoan/video/7568095963349388565"
+python analyze.py "https://www.facebook.com/watch?v=..."
 
 # 3) Thêm bối cảnh để đề xuất sát mục tiêu hơn
 python analyze.py "video.mp4" --goal "tăng conversion" --audience "chị em 25-40" --product "serum vitamin C" --platform "TikTok"

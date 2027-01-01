@@ -1,18 +1,7 @@
-"""Tải video từ link TikTok công khai để đưa vào Video Analyzer.
+"""Tải video công khai từ link TikTok hoặc Facebook để đưa vào Video Analyzer.
 
-Chiến lược (theo thứ tự ưu tiên):
-1. yt-dlp lấy metadata + format video (mp4) -> tải thẳng, chất lượng tốt nhất.
-2. Nếu yt-dlp chỉ trả audio (một số link TikTok ẩn playAddr với khách chưa đăng nhập):
-   hỏi API công khai TikWM (tikwm.com/api) để lấy luồng video gốc (không cần đăng nhập).
-3. Nếu vẫn không có video: đọc `api-data` trong trang để lấy playAddr/downloadAddr.
-4. Vẫn không có: dựng "video dạng thẻ" từ những gì TikTok công khai cho link đó:
-   ảnh bìa + giọng gốc (audio) + phụ đề ASR tiếng Việt (cháy sẵn lên hình và
-   nhúng làm track phụ đề mềm). Gắn cờ `limited=True` để báo cho người dùng biết
-   đây không phải khung hình gốc.
-5. Không có cả audio -> báo lỗi kèm hướng dẫn tải file thủ công.
-
-Chỉ chấp nhận host TikTok chính thức, chỉ dùng cho video công khai.
-Không vượt CAPTCHA / đăng nhập.
+Chỉ chấp nhận host chính thức của TikTok / Facebook, chỉ dùng cho video công khai.
+Không vượt CAPTCHA / đăng nhập / giới hạn vùng hoặc đọc cookie của trình duyệt.
 """
 
 from __future__ import annotations
@@ -27,12 +16,19 @@ from urllib.parse import urlparse
 
 import requests
 
-ALLOWED_HOSTS = {
+TIKTOK_HOSTS = {
     "tiktok.com", "www.tiktok.com", "www.tiktokv.com",
     "vm.tiktok.com", "vt.tiktok.com", "m.tiktok.com",
 }
+FACEBOOK_HOSTS = {
+    "facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com",
+    "web.facebook.com", "touch.facebook.com", "fb.watch", "www.fb.watch",
+}
+ALLOWED_HOSTS = TIKTOK_HOSTS | FACEBOOK_HOSTS
 VIDEO_ID_RE = re.compile(r"/video/(\d+)")
 EMBED_ID_RE = re.compile(r"/(?:embed|share/video)/(\d+)")
+FB_ID_RE = re.compile(r"(?:[?&]v=(\d+)|/videos/(?:[^/?#]+/)?(\d+)|/reel/(\d+)|/share/[vr]/([A-Za-z0-9_\-]+))")
+FB_WATCH_RE = re.compile(r"fb\.watch/([A-Za-z0-9_\-]+)")
 MAX_BYTES = 4 * 1024 * 1024 * 1024
 
 UA_MOBILE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
@@ -40,25 +36,119 @@ UA_MOBILE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
 
 
 class TikTokError(Exception):
-    pass
+    """Lỗi tải link (giữ tên cũ để tương thích với mã gọi sẵn)."""
+
+
+def platform_of(url: str) -> str:
+    host = (urlparse((url or "").strip()).hostname or "").lower()
+    if host in FACEBOOK_HOSTS:
+        return "facebook"
+    if host in TIKTOK_HOSTS:
+        return "tiktok"
+    return ""
 
 
 def validate_url(url: str) -> str:
     url = (url or "").strip()
     if not url:
-        raise TikTokError("Chưa có link TikTok.")
+        raise TikTokError("Chưa có link TikTok / Facebook.")
     p = urlparse(url)
     if p.scheme not in ("http", "https"):
-        raise TikTokError("Link TikTok phải bắt đầu bằng https://")
+        raise TikTokError("Link TikTok / Facebook phải bắt đầu bằng https://")
     host = (p.hostname or "").lower()
     if host not in ALLOWED_HOSTS:
-        raise TikTokError(f"Chỉ hỗ trợ link từ tiktok.com (nhận được: {host or '(không rõ)'}).")
+        raise TikTokError(
+            f"Chỉ hỗ trợ link công khai từ tiktok.com hoặc facebook.com / fb.watch "
+            f"(nhận được: {host or '(không rõ)'})."
+        )
     return url
 
 
 def extract_video_id(url: str) -> str | None:
     m = VIDEO_ID_RE.search(url) or EMBED_ID_RE.search(url)
-    return m.group(1) if m else None
+    if m:
+        return m.group(1)
+    m = FB_ID_RE.search(url or "") or FB_WATCH_RE.search(url or "")
+    if m:
+        return next((g for g in m.groups() if g), None)
+    return None
+
+
+def _facebook_error(exc: Exception) -> TikTokError:
+    msg = str(exc).strip()
+    low = msg.lower()
+    if any(k in low for k in ("login", "sign in", "log in", "private", "captcha",
+                              "blocked", "geo", "unavailable", "checkpoint", "consent")):
+        return TikTokError(
+            "Facebook yêu cầu đăng nhập / video riêng tư hoặc đang chặn link này từ máy hiện tại. "
+            "Tool không vượt đăng nhập hay CAPTCHA — hãy mở Facebook tải video về máy, "
+            "rồi dùng nút chọn file ở bước 1. Chi tiết: " + msg[:220]
+        )
+    return TikTokError(f"Không tải được video Facebook ({type(exc).__name__}): {msg[:220]}")
+
+
+def download_facebook(url: str, dest_dir: Path) -> tuple[Path, dict]:
+    """Tải video Facebook công khai qua yt-dlp (không dùng cookie/đăng nhập)."""
+    validate_url(url)
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        from yt_dlp import YoutubeDL
+    except ImportError as e:
+        raise TikTokError("Chưa cài yt-dlp. Chạy: pip install -r requirements.txt") from e
+
+    vid = extract_video_id(url) or "video"
+    # Không truyền cookies / username / password: chỉ lấy nội dung công khai.
+    opts = {
+        "quiet": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 30,
+        "noprogress": True, "overwrites": True,
+        "format": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
+                  "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+        "outtmpl": str(dest_dir / f"facebook_{vid}.%(ext)s"),
+    }
+    try:
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True) or {}
+    except Exception as e:  # noqa: BLE001
+        raise _facebook_error(e) from e
+
+    got: Path | None = None
+    for rd in (info.get("requested_downloads") or []):
+        fp = rd.get("filepath") or rd.get("_filename")
+        if fp and Path(fp).exists() and Path(fp).stat().st_size > 1024:
+            got = Path(fp)
+            break
+    if got is None:
+        for cand in sorted(dest_dir.glob(f"facebook_{vid}.*"), key=lambda p: p.stat().st_mtime, reverse=True):
+            if cand.suffix.lower() in (".mp4", ".webm", ".mov", ".mkv") and cand.stat().st_size > 1024:
+                got = cand
+                break
+    if got is None or got.stat().st_size > MAX_BYTES:
+        raise TikTokError(
+            "Facebook không trả file video công khai cho link này (có thể cần đăng nhập). "
+            "Hãy tải video về máy rồi dùng nút chọn file ở bước 1."
+        )
+
+    meta: dict = {
+        "source": "facebook", "source_url": url, "id": str(info.get("id") or vid),
+        "platform": "facebook", "title": info.get("title"),
+        "uploader": info.get("uploader") or info.get("channel"),
+        "duration": info.get("duration"),
+        "view_count": info.get("view_count"),
+        "like_count": info.get("like_count"),
+        "limited": False, "note": "",
+        "file_name": got.name,
+        "resolution": f"{info.get('width') or '?'}x{info.get('height') or '?'}",
+    }
+    return got, meta
+
+
+def download_link(url: str, dest_dir: Path) -> tuple[Path, dict]:
+    """Điều phối tải theo nền tảng: TikTok hoặc Facebook."""
+    url = validate_url(url)
+    if platform_of(url) == "facebook":
+        return download_facebook(url, dest_dir)
+    return download_tiktok(url, dest_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -76,7 +166,7 @@ def _download(url: str, dest: Path, referer: str = "https://www.tiktok.com/", ti
                     continue
                 total += len(chunk)
                 if total > MAX_BYTES:
-                    raise TikTokError("File TikTok quá lớn (> 4 GB).")
+                    raise TikTokError("File video quá lớn (> 4 GB).")
                 f.write(chunk)
     if total < 1024:
         raise TikTokError("File tải về quá nhỏ.")
@@ -84,7 +174,7 @@ def _download(url: str, dest: Path, referer: str = "https://www.tiktok.com/", ti
 
 
 # ---------------------------------------------------------------------------
-# yt-dlp
+# yt-dlp (TikTok)
 # ---------------------------------------------------------------------------
 
 def _ydl_opts(**extra) -> dict:
@@ -243,9 +333,6 @@ def _download_tikwm(url: str, vid: str, dest_dir: Path, tw: dict) -> tuple[Path,
         if not isinstance(u, str) or not u.startswith("http"):
             continue
         ext = "mp4"
-        if "mime_type=video_mp4" not in u and prefer_hd:
-            # hdplay thường là mp4, kiểm tra magic sau khi tải
-            pass
         dest = dest_dir / f"tiktok_{vid}.{ext}"
         try:
             _download(u, dest, url, timeout=180)
@@ -274,7 +361,6 @@ def _build_limited_video(audio: Path, info: dict, dest: Path) -> bool:
         shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)
     try:
-        # ảnh bìa
         cover = work / "cover.jpg"
         has_cover = False
         if info.get("cover"):
@@ -284,12 +370,10 @@ def _build_limited_video(audio: Path, info: dict, dest: Path) -> bool:
             except Exception:
                 has_cover = False
 
-        # audio
         a_ext = audio.suffix.lstrip(".") or "mp3"
         a_file = work / f"audio.{a_ext}"
         shutil.copyfile(audio, a_file)
 
-        # phụ đề -> srt (dùng ffmpeg để chuẩn hoá)
         has_sub = False
         if info.get("vtt"):
             (work / "subs.vtt").write_text(info["vtt"], encoding="utf-8")
@@ -297,7 +381,6 @@ def _build_limited_video(audio: Path, info: dict, dest: Path) -> bool:
                                cwd=str(work), capture_output=True, text=True, encoding="utf-8", errors="replace")
             has_sub = r.returncode == 0 and (work / "subs.srt").exists() and (work / "subs.srt").stat().st_size > 20
 
-        # thời lượng audio
         dur = 0.0
         fp = shutil.which("ffprobe")
         if fp:
@@ -336,7 +419,7 @@ def _build_limited_video(audio: Path, info: dict, dest: Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# API chính
+# API TikTok (giữ nguyên luồng cũ)
 # ---------------------------------------------------------------------------
 
 def download_tiktok(url: str, dest_dir: Path) -> tuple[Path, dict]:
@@ -348,7 +431,7 @@ def download_tiktok(url: str, dest_dir: Path) -> tuple[Path, dict]:
     data = _extract_ytdlp(url)
     vid = str(data.get("id") or extract_video_id(url) or "video")
     info: dict = {
-        "source": "tiktok", "source_url": url, "id": vid,
+        "source": "tiktok", "platform": "tiktok", "source_url": url, "id": vid,
         "title": data.get("title"),
         "uploader": data.get("uploader") or data.get("channel"),
         "duration": data.get("duration"),
@@ -447,7 +530,7 @@ def download_tiktok(url: str, dest_dir: Path) -> tuple[Path, dict]:
 
 if __name__ == "__main__":
     import sys
-    d = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("test_assets/tiktok/out")
-    p, inf = download_tiktok(sys.argv[1], d)
+    d = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("test_assets/link/out")
+    p, inf = download_link(sys.argv[1], d)
     print("OK", p, p.stat().st_size)
     print(json.dumps(inf, ensure_ascii=False, indent=1))

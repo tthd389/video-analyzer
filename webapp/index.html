@@ -184,7 +184,7 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
 <!-- ============ 1) NỘP VIDEO ============ -->
 <section class="card">
   <h2>1 · Chọn video cần phân tích</h2>
-  <p class="hint">Kéo &amp; thả file vào khung bên dưới, hoặc dán <b>link TikTok công khai</b> vào ô bên dưới khung. Hỗ trợ MP4, MOV, MKV, WEBM, AVI…</p>
+  <p class="hint">Kéo &amp; thả file vào khung bên dưới, hoặc dán <b>link TikTok / Facebook công khai</b> vào ô bên dưới khung. Hỗ trợ MP4, MOV, MKV, WEBM, AVI…</p>
 
   <div id="drop" class="dropzone" tabindex="0">
     <div class="big">📥</div>
@@ -194,8 +194,8 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
   </div>
 
   <div class="field" style="margin-top:14px">
-    <label>🔗 …hoặc dán link TikTok (video công khai)</label>
-    <input id="f_url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@.../video/..." autocomplete="off">
+    <label>🔗 …hoặc dán link TikTok / Facebook (video công khai)</label>
+    <input id="f_url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@.../video/... hoặc https://www.facebook.com/watch?v=... / .../reel/..." autocomplete="off">
   </div>
 
   <div id="vinfo" class="vinfo hidden">
@@ -280,7 +280,7 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
   <div id="pickBox" class="pickbox hidden">
     <div class="grid">
       <div class="field"><label>📑 Chọn tên Sheet</label><select id="b_sheetSel"></select></div>
-      <div class="field"><label>🎯 Chọn cột chứa link TikTok</label><select id="b_colSel"></select></div>
+      <div class="field"><label>🎯 Chọn cột chứa link TikTok / Facebook</label><select id="b_colSel"></select></div>
     </div>
     <div class="row" style="margin-top:10px">
       <button id="btnPreview" class="btn ghost small">👁️ Xem link trong cột này</button>
@@ -291,7 +291,7 @@ textarea#b_links{min-height:82px;resize:vertical;font-family:Consolas,monospace;
   </div>
 
   <div class="field" style="margin-top:14px"><label>✍️ Hoặc dán trực tiếp danh sách link (mỗi dòng 1 link)</label>
-    <textarea id="b_links" placeholder="https://www.tiktok.com/@.../video/123&#10;https://www.tiktok.com/@.../video/456"></textarea>
+    <textarea id="b_links" placeholder="https://www.tiktok.com/@.../video/123&#10;https://www.facebook.com/watch?v=123&#10;https://www.tiktok.com/@.../video/456"></textarea>
   </div>
   <div class="batch-ctrl">
     <div class="top">
@@ -352,8 +352,8 @@ function refreshRunState(){
   const has = !!videoFile || !!videoUrl;
   $("#btnRun").disabled = !has;
   $("#runHint").textContent = videoUrl
-    ? "Sẵn sàng với link TikTok! Bấm “Phân tích video” (server sẽ tải video về rồi phân tích)."
-    : (videoFile ? "Sẵn sàng! Bấm “Phân tích video”." : "Chọn 1 video hoặc dán link TikTok ở bước 1 để bắt đầu.");
+    ? "Sẵn sàng với link TikTok / Facebook! Bấm “Phân tích video” (server sẽ tải video về rồi phân tích)."
+    : (videoFile ? "Sẵn sàng! Bấm “Phân tích video”." : "Chọn 1 video hoặc dán link TikTok / Facebook ở bước 1 để bắt đầu.");
 }
 
 /* ---------- tải cấu hình AI ---------- */
@@ -462,7 +462,7 @@ $("#f_url").addEventListener("input", () => {
   if (videoUrl){
     videoFile = null; fileInput.value = "";
     $("#vName").textContent = videoUrl;
-    $("#vSize").textContent = "· link TikTok";
+    $("#vSize").textContent = "· link " + (/facebook\.com|fb\.watch/i.test(videoUrl) ? "Facebook" : "TikTok");
     $("#vinfo").classList.remove("hidden");
     hideResult(); hideProgress();
   } else {
@@ -485,7 +485,7 @@ $("#btnRun").onclick = async () => {
 
   $("#btnRun").disabled = true;
   showProgress();
-  setStep(videoUrl ? "Đang tải video từ TikTok…" : "Đang tải video lên server…", 5);
+  setStep(videoUrl ? "Đang tải video từ " + (/facebook\.com|fb\.watch/i.test(videoUrl) ? "Facebook" : "TikTok") + "…" : "Đang tải video lên server…", 5);
   try{
     const r = await fetch("/api/analyze", {method:"POST", body:fd});
     const data = await r.json().catch(()=>({}));
@@ -582,7 +582,8 @@ function renderResult(res){
     h += `<p class="hint small">🔗 Nguồn: ${esc(res.meta && res.meta.source_url || res.video_url)}</p>`;
   }
   if (res.meta && res.meta.limited){
-    h += `<div class="err">⚠️ <b>Video giới hạn từ TikTok:</b> ${esc(res.meta.note || "TikTok không trả luồng video gốc")}</div>`;
+    const plat = (res.meta.source === "facebook") ? "Facebook" : "TikTok";
+    h += `<div class="err">⚠️ <b>Video giới hạn từ ${plat}:</b> ${esc(res.meta.note || plat + " không trả luồng video gốc")}</div>`;
   }
   if (res.video_url){
     h += `<video class="preview" controls preload="metadata" src="${esc(res.video_url)}"></video>`;
